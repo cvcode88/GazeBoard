@@ -1,0 +1,9 @@
+MediaPipe Tasks Vision 1.2.3 (@mediapipe/tasks-vision on npm)
+and the float16 face_landmarker.task model.
+
+Copyright The MediaPipe Authors. Licensed under the Apache License,
+Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Unmodified copies, hosted alongside Gaze Board so the eye tracker works
+offline. gaze-tracker.js falls back to the public CDN if these files are
+missing.

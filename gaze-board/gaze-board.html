@@ -1,40 +1,86 @@
 <title>Gaze Board</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
+  /* Light theme: cool instrument paper. Every neutral carries a slight
+     cyan bias toward the accent rather than sitting at pure grey, so the
+     whole surface reads as one lit object instead of a form. */
   :root{
-    --bg:#F2F4F6;
+    --bg:#E9EFF3;
+    --bg-glow:rgba(14,124,144,0.10);
     --panel:#FFFFFF;
-    --panel-2:#E9EDF0;
-    --text:#182029;
-    --muted:#5B6773;
-    --border:#D7DEE3;
-    --accent:#256D82;
-    --accent-rgb:37,109,130;
-    --accent-strong:#184D5C;
-    --focus:#D98E2B;
-    --focus-rgb:217,142,43;
-    --success:#3F8F52;
-    --danger:#C1443B;
-    --danger-rgb:193,68,59;
+    --panel-2:#E4EBF0;
+    --panel-glass:rgba(255,255,255,0.72);
+    --text:#0D1A20;
+    --muted:#566873;
+    --border:#CBD7DE;
+    --accent:#0E7C90;
+    --accent-rgb:14,124,144;
+    --accent-strong:#0A5C6B;
+    --focus:#C97A16;
+    --focus-rgb:201,122,22;
+    --success:#2F7D46;
+    --danger:#B33B33;
+    --danger-rgb:179,59,51;
     --key-bg:#FFFFFF;
-    --key-border:#D7DEE3;
-    --key-shadow:rgba(24,32,41,0.10);
+    --key-face:linear-gradient(180deg,#FFFFFF 0%,#EDF2F5 100%);
+    --key-edge:rgba(255,255,255,0.9);
+    --key-border:#C7D4DC;
+    --key-shadow:rgba(13,26,32,0.13);
+    --key-glow:rgba(14,124,144,0.30);
     --dwell-ms:700ms;
     --auto-space-ms:300ms;
   }
+  /* Dark theme: the room the device is actually used in. Keys become the
+     only real light source on a deep blue-black ground. */
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
-      --bg:#10151A; --panel:#1A222A; --panel-2:#212B34; --text:#E7EDF1; --muted:#93A2AC;
-      --border:#2C3944; --accent:#4FA9C4; --accent-rgb:79,169,196; --accent-strong:#7EC4DB;
-      --focus:#E7A93E; --focus-rgb:231,169,62; --success:#5CBB70; --danger:#E2695F; --danger-rgb:226,105,95;
-      --key-bg:#1E2731; --key-border:#324150; --key-shadow:rgba(0,0,0,0.35);
+      --bg:#080D12;
+      --bg-glow:rgba(56,217,232,0.13);
+      --panel:#111A21;
+      --panel-2:#16222B;
+      --panel-glass:rgba(17,26,33,0.72);
+      --text:#E8F2F6;
+      --muted:#8CA3AF;
+      --border:#25353F;
+      --accent:#38D9E8;
+      --accent-rgb:56,217,232;
+      --accent-strong:#7FEAF4;
+      --focus:#F0A93C;
+      --focus-rgb:240,169,60;
+      --success:#4FC46B;
+      --danger:#F0766A;
+      --danger-rgb:240,118,106;
+      --key-bg:#16222C;
+      --key-face:linear-gradient(180deg,#1E2E3A 0%,#121C24 100%);
+      --key-edge:rgba(126,200,216,0.16);
+      --key-border:#273A47;
+      --key-shadow:rgba(0,0,0,0.55);
+      --key-glow:rgba(56,217,232,0.38);
     }
   }
   :root[data-theme="dark"]{
-    --bg:#10151A; --panel:#1A222A; --panel-2:#212B34; --text:#E7EDF1; --muted:#93A2AC;
-    --border:#2C3944; --accent:#4FA9C4; --accent-rgb:79,169,196; --accent-strong:#7EC4DB;
-    --focus:#E7A93E; --focus-rgb:231,169,62; --success:#5CBB70; --danger:#E2695F; --danger-rgb:226,105,95;
-    --key-bg:#1E2731; --key-border:#324150; --key-shadow:rgba(0,0,0,0.35);
+    --bg:#080D12;
+    --bg-glow:rgba(56,217,232,0.13);
+    --panel:#111A21;
+    --panel-2:#16222B;
+    --panel-glass:rgba(17,26,33,0.72);
+    --text:#E8F2F6;
+    --muted:#8CA3AF;
+    --border:#25353F;
+    --accent:#38D9E8;
+    --accent-rgb:56,217,232;
+    --accent-strong:#7FEAF4;
+    --focus:#F0A93C;
+    --focus-rgb:240,169,60;
+    --success:#4FC46B;
+    --danger:#F0766A;
+    --danger-rgb:240,118,106;
+    --key-bg:#16222C;
+    --key-face:linear-gradient(180deg,#1E2E3A 0%,#121C24 100%);
+    --key-edge:rgba(126,200,216,0.16);
+    --key-border:#273A47;
+    --key-shadow:rgba(0,0,0,0.55);
+    --key-glow:rgba(56,217,232,0.38);
   }
 
   *{ box-sizing:border-box; }
@@ -43,6 +89,18 @@
     font-family:"Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
     -webkit-font-smoothing:antialiased;
   }
+  /* Ambient light pooled behind the middle of the board. The layout
+     already puts the most-used letters closest to center, so the
+     brightest part of the screen is literally where the eye spends
+     most of its time - the glow encodes the frequency layout rather
+     than just decorating it. */
+  .app::before{
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(60% 45% at 50% 62%, var(--bg-glow), transparent 70%),
+      radial-gradient(90% 60% at 50% 0%, rgba(var(--accent-rgb),0.05), transparent 60%);
+  }
+  .app > *{ position:relative; z-index:1; }
   .mono{ font-family:"JetBrains Mono", ui-monospace, Consolas, monospace; font-variant-numeric:tabular-nums; }
   h1,h2,h3{ text-wrap:balance; margin:0; }
   button{ font-family:inherit; }
@@ -52,7 +110,8 @@
   .main-col{ flex:1; min-width:0; display:flex; flex-direction:column; }
 
   .suggestions{
-    flex:none; width:190px; padding:24px 16px; background:var(--panel); border-right:1px solid var(--border);
+    flex:none; width:190px; padding:24px 16px; background:var(--panel-glass); backdrop-filter:blur(14px);
+    border-right:1px solid var(--border);
     display:flex; flex-direction:column; gap:12px;
   }
   .suggestions h2{ font-size:0.82rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.07em; font-weight:700; }
@@ -60,15 +119,21 @@
   .suggestion-empty{ margin:0; color:var(--muted); font-size:0.85rem; font-style:italic; line-height:1.4; }
   .suggestion-key{
     position:relative; text-align:left; padding:12px 14px; border-radius:12px; overflow:hidden;
-    border:1px solid var(--key-border); background:var(--key-bg); color:var(--text);
-    font-size:1.05rem; font-weight:700; cursor:pointer; transition:transform .08s ease, box-shadow .15s ease;
+    border:1px solid var(--key-border); background:var(--key-face); color:var(--text);
+    font-size:1.05rem; font-weight:700; cursor:pointer;
+    box-shadow:0 1px 0 var(--key-edge) inset, 0 1px 3px var(--key-shadow);
+    transition:transform .12s cubic-bezier(.2,.8,.3,1), box-shadow .2s ease, border-color .2s ease;
   }
-  .suggestion-key.hover{ transform:translateY(-1px); box-shadow:0 3px 8px var(--key-shadow); }
+  .suggestion-key.hover{
+    transform:translateY(-2px); border-color:rgba(var(--accent-rgb),0.5);
+    box-shadow:0 1px 0 var(--key-edge) inset, 0 6px 16px var(--key-shadow), 0 0 18px var(--key-glow);
+  }
   .suggestion-key .dwell-ring{ transform:none; }
   .suggestion-key .key-label{ position:relative; z-index:1; }
 
   .favorites{
-    flex:none; width:190px; padding:24px 16px; background:var(--panel); border-left:1px solid var(--border);
+    flex:none; width:190px; padding:24px 16px; background:var(--panel-glass); backdrop-filter:blur(14px);
+    border-left:1px solid var(--border);
     display:flex; flex-direction:column; gap:12px;
   }
   .favorites h2{ font-size:0.82rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.07em; font-weight:700; }
@@ -81,27 +146,84 @@
   .body-row.swapped .favorites{ order:1; border-left:none; border-right:1px solid var(--border); }
 
   .star-btn{
-    flex:none; width:50px; align-self:stretch; border-radius:12px; border:1px solid var(--key-border);
-    background:var(--key-bg); color:var(--muted); font-size:1.4rem; cursor:pointer; transition:transform .08s ease, color .15s ease;
+    flex:none; width:50px; align-self:stretch; border-radius:14px; border:1px solid var(--key-border);
+    background:var(--key-face); color:var(--muted); font-size:1.4rem; cursor:pointer;
+    box-shadow:0 1px 0 var(--key-edge) inset, 0 1px 3px var(--key-shadow);
+    transition:transform .12s cubic-bezier(.2,.8,.3,1), color .2s ease, box-shadow .2s ease;
   }
-  .star-btn:hover{ transform:translateY(-1px); }
-  .star-btn.starred{ color:var(--focus); }
+  .star-btn:hover{ transform:translateY(-2px); box-shadow:0 1px 0 var(--key-edge) inset, 0 6px 16px var(--key-shadow); }
+  .star-btn.starred{ color:var(--focus); text-shadow:0 0 14px rgba(var(--focus-rgb),0.7); }
   .star-btn:disabled{ opacity:0.4; cursor:default; }
   .star-btn:disabled:hover{ transform:none; }
+
+
+  /* ---------- edge tabs ---------- */
+  /* With auto-hide on, the two rails collapse to nothing and these thin
+     strips are all that is left of them. Looking at one highlights it;
+     a blink (or a click standing in for one) slides its rail out. They
+     are blink-only on purpose - a rail that opened from dwell alone
+     would open every time someone's gaze crossed the screen edge. */
+  .rail-tab{
+    flex:none; width:30px; padding:0; cursor:pointer;
+    background:var(--panel-glass); backdrop-filter:blur(14px);
+    border:none; color:var(--muted); font-family:inherit; font-size:0.72rem;
+    font-weight:600; letter-spacing:0.18em; text-transform:uppercase;
+    writing-mode:vertical-rl; text-orientation:mixed;
+    display:flex; align-items:center; justify-content:center;
+    transition:background .18s ease, color .18s ease;
+  }
+  .rail-tab.for-sug{ order:0; border-right:1px solid var(--border); }
+  .rail-tab.for-fav{ order:4; border-left:1px solid var(--border); }
+  .swapped .rail-tab.for-sug{ order:4; border-right:none; border-left:1px solid var(--border); }
+  .swapped .rail-tab.for-fav{ order:0; border-left:none; border-right:1px solid var(--border); }
+  .rail-tab.hover{ background:rgba(var(--accent-rgb),0.18); color:var(--accent-strong); }
+  .rail-tab.open-now{ color:var(--accent); }
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .rail-tab.hover{ color:var(--accent); } }
+  :root[data-theme="dark"] .rail-tab.hover{ color:var(--accent); }
+
+  /* Collapsed to zero width rather than display:none, so opening and
+     closing can be animated - and so a closed rail's buttons report a
+     zero-width rectangle to the gaze hit-test and stop being targets. */
+  .rails-auto .suggestions,
+  .rails-auto .favorites{
+    width:0; padding-left:0; padding-right:0; border-width:0;
+    overflow:hidden; opacity:0;
+    transition:width .22s ease, padding .22s ease, opacity .16s ease;
+  }
+  .rails-auto .suggestions.rail-open,
+  .rails-auto .favorites.rail-open{
+    width:190px; padding-left:16px; padding-right:16px; border-width:1px; opacity:1;
+  }
+  @media (prefers-reduced-motion:reduce){
+    .rails-auto .suggestions, .rails-auto .favorites{ transition:none; }
+  }
 
   /* ---------- top bar ---------- */
   .topbar{
     display:flex; align-items:center; justify-content:space-between; gap:16px;
-    padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--border);
+    padding:14px 20px; background:var(--panel-glass); backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--border);
     flex-wrap:wrap;
   }
-  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand{ display:flex; align-items:center; gap:13px; }
+  /* The mark is an iris, not a generic circle - concentric rings around
+     a dark pupil, lit from the upper left the way a real eye catches a
+     light source. It's the one ornament on the page, and it's the
+     subject of the app. */
   .brand-mark{
     width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    background:radial-gradient(circle at 35% 35%, var(--accent-strong), var(--accent));
-    color:#fff; font-size:22px; flex:none;
+    color:transparent; font-size:0; flex:none; position:relative;
+    background:
+      radial-gradient(circle at 50% 50%, #05090C 0 21%, transparent 21.5%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb),0.55) 0 1.5px, transparent 1.5px 4px),
+      radial-gradient(circle at 34% 30%, var(--accent-strong), var(--accent) 62%, rgba(var(--accent-rgb),0.35) 100%);
+    box-shadow:0 0 0 1px rgba(var(--accent-rgb),0.45), 0 0 22px rgba(var(--accent-rgb),0.35), inset 0 0 12px rgba(0,0,0,0.45);
   }
-  .brand h1{ font-size:1.5rem; font-weight:700; }
+  .brand-mark::after{
+    content:''; position:absolute; width:9px; height:9px; border-radius:50%;
+    top:9px; left:11px; background:rgba(255,255,255,0.75); filter:blur(0.5px);
+  }
+  .brand h1{ font-size:1.5rem; font-weight:700; letter-spacing:-0.01em; }
   .brand p{ margin:3px 0 0; font-size:0.88rem; color:var(--muted); }
 
   .topbar-controls{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -111,6 +233,9 @@
   .switch::after{ content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .15s; box-shadow:0 1px 2px rgba(0,0,0,.25); }
   .switch[aria-checked="true"]::after{ transform:translateX(18px); }
 
+  /* Full width and sitting on its own below the divider, so it reads as
+     a third way in rather than a control belonging to the form above. */
+  .guest-btn{ display:block; width:100%; margin:0 0 10px; padding:10px 14px; font-size:0.92rem; }
   .ghost-btn, .icon-btn{
     border:1px solid var(--border); background:var(--panel-2); color:var(--text);
     border-radius:10px; padding:8px 12px; font-size:0.82rem; cursor:pointer; position:relative;
@@ -124,11 +249,11 @@
   .auth-gate{ position:fixed; inset:0; background:var(--bg); z-index:50; display:flex; align-items:center; justify-content:center; padding:24px; }
   .auth-gate[hidden]{ display:none; }
   .auth-card{ width:100%; max-width:360px; text-align:center; }
-  .auth-card .brand-mark{
-    width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 14px;
-    background:radial-gradient(circle at 35% 35%, var(--accent-strong), var(--accent)); color:#fff; font-size:22px;
-  }
-  .auth-card h1{ font-size:1.5rem; margin-bottom:20px; }
+  /* Same iris as the top bar, just centred and scaled up - the sign-in
+     screen is the first thing anyone sees, so it gets the full mark. */
+  .auth-card .brand-mark{ width:64px; height:64px; margin:0 auto 18px; }
+  .auth-card .brand-mark::after{ width:12px; height:12px; top:12px; left:15px; }
+  .auth-card h1{ font-size:1.65rem; margin-bottom:22px; letter-spacing:-0.01em; }
   .auth-tabs{ display:flex; gap:4px; margin-bottom:18px; background:var(--panel-2); border-radius:10px; padding:4px; }
   .auth-tab{ flex:1; padding:9px; border:none; background:none; border-radius:8px; color:var(--muted); font-size:0.85rem; font-weight:700; cursor:pointer; }
   .auth-tab.active{ background:var(--panel); color:var(--text); box-shadow:0 1px 3px var(--key-shadow); }
@@ -166,11 +291,16 @@
   .tutorial-done{ width:100%; margin-top:20px; }
 
   /* ---------- output strip ---------- */
-  .output-strip{ padding:18px 24px; background:var(--panel); border-bottom:1px solid var(--border); }
+  .output-strip{ padding:18px 24px; background:var(--panel-glass); backdrop-filter:blur(14px); border-bottom:1px solid var(--border); }
   .output-row{ display:flex; align-items:stretch; gap:10px; }
+  /* The composing line is a display panel, not an input: recessed into
+     the surface, with the text itself carrying a faint glow so what has
+     been said so far is the brightest text on screen. */
   .output-text{
-    flex:1; min-width:0; min-height:1.5em; font-size:2rem; line-height:1.4; padding:16px 20px; border-radius:12px;
-    background:var(--panel-2); border:1px solid var(--border); letter-spacing:0.02em; text-transform:uppercase;
+    flex:1; min-width:0; min-height:1.5em; font-size:2.15rem; line-height:1.4; padding:18px 22px; border-radius:14px;
+    background:var(--panel-2); border:1px solid var(--border); letter-spacing:0.035em; text-transform:uppercase;
+    box-shadow:inset 0 2px 10px var(--key-shadow), inset 0 0 0 1px rgba(var(--accent-rgb),0.06);
+    text-shadow:0 0 18px rgba(var(--accent-rgb),0.18);
   }
   .output-text .placeholder{ color:var(--muted); font-style:italic; font-size:1.2rem; text-transform:none; }
   .cursor-blink{ display:inline-block; margin-left:2px; animation:blink 1s step-start infinite; color:var(--accent); }
@@ -185,36 +315,110 @@
 
   /* ---------- board ---------- */
   .board-wrap{ flex:1; display:flex; flex-direction:column; align-items:center; gap:14px; padding:22px 16px 32px; overflow-x:auto; }
+  /* Magnification is a real pinch-zoom of the board, so the board's own
+     box becomes the viewport it zooms inside: it clips, exactly the way
+     the screen edge clips a photo you spread two fingers on. Without
+     this the enlarged board would paint over the sentence and the dock. */
+  .board-wrap.zooming{ overflow:hidden; }
+  .board-wrap.zooming .keyboard{ will-change:transform; }
   .legend{ display:flex; align-items:center; gap:12px; font-size:0.92rem; color:var(--muted); }
-  .legend-grad{ width:84px; height:12px; border-radius:6px; background:linear-gradient(90deg, rgba(var(--focus-rgb),0.08), rgba(var(--focus-rgb),0.85)); border:1px solid var(--border); }
+  /* Three a's at the sizes the board actually uses, which says what the
+     signal is more directly than a colour ramp could. */
+  .legend-size{ display:inline-flex; align-items:baseline; gap:5px; color:var(--focus); font-weight:700; }
+  .legend-size b:nth-child(1){ font-size:0.72rem; opacity:.75; }
+  .legend-size b:nth-child(2){ font-size:0.98rem; }
+  .legend-size b:nth-child(3){ font-size:1.3rem; }
 
-  .keyboard{
-    display:grid; grid-template-columns:repeat(6, 164px); grid-template-rows:repeat(5, 142px);
-    gap:6px; place-items:center; padding:10px;
-  }
+  /* The board is rows of flex items rather than one CSS grid, and that is
+     a correctness decision, not a style one. A grid column has ONE width
+     for every key in it, so sizing by column made a key grow whenever
+     anything else in its column was predicted - press T and T itself grew,
+     because H sits in the same column and "th" is overwhelmingly likely.
+     Flex rows have no such coupling: every key's width is its own, while
+     each row still divides the full width exactly, so there are no gaps. */
+  .keyboard{ display:flex; flex-direction:column; gap:6px; padding:10px; }
+  .key-row{ display:flex; gap:6px; }
+  /* A key is a lit keycap, not a rectangle: a gradient face, a bright
+     top edge where the light catches, and a shadow underneath that it
+     actually sits in. Hovering doesn't just lift it - it switches the
+     light on inside. */
   .key{
     position:relative; display:flex; align-items:center; justify-content:center;
-    border-radius:14px; background:var(--key-bg); border:1px solid var(--key-border); color:var(--text);
-    cursor:pointer; user-select:none; box-shadow:0 1px 3px var(--key-shadow);
-    transition:transform .08s ease, box-shadow .15s ease;
+    border-radius:16px; background:var(--key-face); border:1px solid var(--key-border); color:var(--text);
+    cursor:pointer; user-select:none;
+    box-shadow:0 1px 0 var(--key-edge) inset, 0 2px 6px var(--key-shadow);
+    transition:transform .12s cubic-bezier(.2,.8,.3,1), box-shadow .2s ease, border-color .2s ease;
   }
-  .key.hover{ transform:translateY(-2px); box-shadow:0 4px 10px var(--key-shadow); }
-  .key .key-label{ position:relative; z-index:1; font-weight:700; }
+  .key.hover{
+    transform:translateY(-3px);
+    border-color:rgba(var(--accent-rgb),0.55);
+    box-shadow:
+      0 1px 0 var(--key-edge) inset,
+      0 0 0 1px rgba(var(--accent-rgb),0.25),
+      0 10px 24px var(--key-shadow),
+      0 0 28px var(--key-glow);
+  }
+  .key.hover .key-label{ color:var(--accent-strong); }
+  .key .key-label{
+    position:relative; z-index:1; font-weight:700; letter-spacing:0.01em;
+    transition:color .2s ease;
+    /* The glyph is what grows, so it must be free to overflow the line
+       box it was laid out in rather than being clipped by it. */
+    line-height:1; display:block;
+  }
+  /* Width is written per key by applyKeyWidths(); height comes from the
+     row. Both are inline, so the transition is what makes a prediction
+     read as the board thinking rather than snapping. */
+  .key{
+    flex:none; height:100%;
+    transition:transform .12s cubic-bezier(.2,.8,.3,1), box-shadow .2s ease,
+               border-color .2s ease, width .2s ease, font-size .2s ease;
+  }
+  @media (prefers-reduced-motion:reduce){
+    .key{ transition:box-shadow .2s ease, border-color .2s ease; }
+  }
   .dwell-ring{ position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); pointer-events:none; }
   .ring-bg{ fill:none; stroke:var(--key-border); stroke-width:3; }
-  .ring-fg{ fill:none; stroke:var(--accent); stroke-width:3; stroke-dasharray:100.5; stroke-dashoffset:100.5; transition:none; }
-  .dwelling .ring-fg{ stroke-dashoffset:0; transition:stroke-dashoffset linear var(--dwell-ms); }
-  .auto-spacing .ring-fg{ stroke-dashoffset:0; stroke:var(--focus); transition:stroke-dashoffset linear var(--auto-space-ms); }
-  @keyframes keyPulse{ 0%{ box-shadow:0 0 0 0 rgba(var(--accent-rgb),.55);} 100%{ box-shadow:0 0 0 16px rgba(var(--accent-rgb),0);} }
-  .key.selected{ animation:keyPulse 380ms ease-out; }
-  @media (prefers-reduced-motion:reduce){ .ring-fg{ transition-duration:1ms !important; } .key.selected{ animation:none; } }
+  .ring-fg{
+    fill:none; stroke:var(--accent); stroke-width:3.5; stroke-linecap:round;
+    stroke-dasharray:100.5; stroke-dashoffset:100.5; transition:none;
+  }
+  /* The arc blooms as it closes - the dwell progress reads as light
+     gathering, which is the one thing this interface is really about. */
+  .dwelling .ring-fg{ stroke-dashoffset:0; transition:stroke-dashoffset linear var(--dwell-ms); filter:drop-shadow(0 0 4px rgba(var(--accent-rgb),0.9)); }
+  .auto-spacing .ring-fg{ stroke-dashoffset:0; stroke:var(--focus); transition:stroke-dashoffset linear var(--auto-space-ms); filter:drop-shadow(0 0 4px rgba(var(--focus-rgb),0.9)); }
+  @keyframes keyPulse{
+    0%{ box-shadow:0 1px 0 var(--key-edge) inset, 0 0 0 0 rgba(var(--accent-rgb),.6), 0 0 40px rgba(var(--accent-rgb),.55); }
+    100%{ box-shadow:0 1px 0 var(--key-edge) inset, 0 0 0 20px rgba(var(--accent-rgb),0), 0 0 0 rgba(var(--accent-rgb),0); }
+  }
+  .key.selected{ animation:keyPulse 420ms ease-out; }
+  /* First paint only: keys arrive from the middle outward, which is the
+     same order the frequency layout ranks them in. Delay is set per key
+     from its distance to centre, and the class is dropped afterwards so
+     re-rendering the board (scale slider, keyset swap) never replays it. */
+  @keyframes keyIn{ from{ opacity:0; transform:scale(.86) translateY(10px); } to{ opacity:1; transform:none; } }
+  .keyboard.intro .key{ animation:keyIn .46s cubic-bezier(.2,.9,.25,1) backwards; }
+  /* While the lens is live the keys carry inline transform/opacity/blur
+     per frame; this just makes the non-transform parts catch up smoothly
+     rather than stepping. */
+  @media (prefers-reduced-motion:reduce){
+    .ring-fg{ transition-duration:1ms !important; }
+    .key.selected{ animation:none; }
+    .key{ transition:none; }
+    .keyboard.intro .key{ animation:none; }
+  }
 
   .dock{ display:flex; gap:8px; width:100%; max-width:1030px; }
   .dock-key{
-    flex:1; padding:26px 16px; border-radius:16px; border:1px solid var(--key-border); background:var(--panel-2);
+    flex:1; padding:26px 16px; border-radius:18px; border:1px solid var(--key-border); background:var(--key-face);
     color:var(--text); font-size:1.15rem; font-weight:700; cursor:pointer; position:relative; overflow:hidden;
+    box-shadow:0 1px 0 var(--key-edge) inset, 0 2px 6px var(--key-shadow);
+    transition:transform .12s cubic-bezier(.2,.8,.3,1), box-shadow .2s ease, border-color .2s ease;
   }
-  .dock-key.hover{ box-shadow:0 3px 8px var(--key-shadow); }
+  .dock-key.hover{
+    transform:translateY(-2px); border-color:rgba(var(--accent-rgb),0.5);
+    box-shadow:0 1px 0 var(--key-edge) inset, 0 8px 20px var(--key-shadow), 0 0 22px var(--key-glow);
+  }
   .dock-key .dwell-ring{ transform:none; }
   .dock-key .ring-bg{ stroke:var(--muted); opacity:.5; }
   .dock-key .ring-fg{ stroke-width:2; }
@@ -251,6 +455,7 @@
   .setting-row .row-value{ color:var(--muted); }
   .setting-row input[type="range"]{ width:100%; accent-color:var(--accent); }
   .radio-group{ display:flex; flex-direction:column; gap:6px; }
+  .radio-group[hidden]{ display:none; }
   .radio-group label{ display:flex; align-items:center; gap:8px; font-size:0.85rem; justify-content:flex-start; }
   .setting-hint{ font-size:0.72rem; color:var(--muted); margin-top:4px; }
   .real-tracker-status{ font-size:0.8rem; font-weight:600; padding:8px 10px; border-radius:8px; margin:6px 0; background:var(--panel-2); border:1px solid var(--border); color:var(--muted); }
@@ -388,11 +593,50 @@
   .royale-race-actions{ display:flex; justify-content:center; gap:10px; margin-top:6px; }
   .calib-summary b{ color:var(--text); font-family:"JetBrains Mono", monospace; }
 
+  /* The pointer. --cursor-scale is written by the zoom loop: as the
+     board magnifies under the gaze the pointer grows with it, so it
+     stays the same size RELATIVE to the keys it is picking out instead
+     of shrinking into them. It sits at 1 whenever the zoom is off. */
   .gaze-dot{
-    position:fixed; width:16px; height:16px; border-radius:50%; background:rgba(var(--focus-rgb),.85);
-    box-shadow:0 0 0 5px rgba(var(--focus-rgb),.22); pointer-events:none; transform:translate(-50%,-50%); z-index:40;
-    top:-40px; left:-40px;
+    position:fixed; pointer-events:none; z-index:40;
+    transform:translate(-50%,-50%) scale(var(--cursor-scale,1));
+    top:-80px; left:-80px; width:16px; height:16px; border-radius:50%;
+    background:rgba(var(--focus-rgb),.88);
+    box-shadow:0 0 0 5px rgba(var(--focus-rgb),.20), 0 0 12px rgba(var(--focus-rgb),.5);
+    will-change:transform;
   }
+
+  /* With a pointer of our own on screen, the OS arrow over the board is
+     a second pointer claiming the same job - hide it while ours shows. */
+  body.reticle-cursor .board-wrap{ cursor:none; }
+  /* Vignette that closes in as the lens zooms, so the focused keys are
+     the only fully lit thing on screen. Driven from the zoom loop. */
+  .app::after{
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:2; opacity:var(--lens,0);
+    background:radial-gradient(circle at var(--lens-x,50%) var(--lens-y,50%), transparent 22%, rgba(0,0,0,.55) 80%);
+  }
+
+
+  /* ---------- the dwell model panel ---------- */
+  .dm-card{ background:var(--panel-2); border:1px solid var(--border); border-radius:12px; padding:16px 18px; margin-top:14px; }
+  .dm-title{ font-size:0.9rem; font-weight:700; margin-bottom:2px; }
+  .dm-sub{ font-size:0.78rem; color:var(--muted); margin-bottom:14px; }
+  .dm-row{ display:flex; flex-wrap:wrap; gap:8px 18px; margin-bottom:14px; }
+  .dm-stat{ font-size:0.78rem; color:var(--muted); }
+  .dm-stat b{ display:block; font-size:1.05rem; color:var(--text); font-variant-numeric:tabular-nums; }
+  .dm-h{ font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted); margin:16px 0 7px; }
+  .dm-curve{ width:100%; height:auto; display:block; }
+  .dm-w{ display:flex; align-items:center; gap:9px; font-size:0.76rem; margin-bottom:5px; }
+  .dm-w-name{ flex:none; width:88px; color:var(--muted); }
+  .dm-w-track{ flex:1; min-width:60px; height:9px; background:var(--panel); border:1px solid var(--border); border-radius:5px; position:relative; }
+  .dm-w-mid{ position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:var(--border); }
+  .dm-w-bar{ position:absolute; top:1px; bottom:1px; border-radius:3px; }
+  .dm-w-bar.pos{ background:var(--focus); }
+  .dm-w-bar.neg{ background:var(--accent); }
+  .dm-w-val{ flex:none; width:46px; text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
+  .dm-keys{ font-size:0.78rem; color:var(--muted); line-height:1.7; }
+  .dm-keys b{ color:var(--text); font-weight:700; }
+  .dm-empty{ font-size:0.78rem; color:var(--muted); }
 
   /* Dev tool: a fuzzy, size/color/position-jittering ellipse standing in
      for a real webcam or Pi-camera gaze estimate, in place of the tidy
@@ -410,6 +654,127 @@
   .high-contrast .key,
   .high-contrast .dock-key,
   .high-contrast .suggestion-key,
+
+  /* ============================================================
+     POLISH LEVELS
+     One slider that walks the whole interface from a bare first
+     draft up to the finished instrument. Level 5 IS the real design
+     and adds nothing here - every block below only subtracts from
+     it, so the shipped look is never defined in two places.
+
+     Most of the work is done by re-pointing existing tokens, which
+     needs no !important at all. Only the scattered hard-coded
+     shadows and blurs need a sweep, and those use !important
+     because this is an override layer sitting on top of about
+     eighty decorative rules rather than a participant in the
+     cascade those rules live in.
+     ============================================================ */
+
+  /* Flat fills: no gradient keycap faces, no glow, no frosted glass. */
+  :root[data-polish="1"], :root[data-polish="2"], :root[data-polish="3"]{
+    --key-face:var(--panel-2);
+    --key-edge:transparent;
+    --key-glow:transparent;
+    --panel-glass:var(--panel);
+    --bg-glow:transparent;
+  }
+  /* Levels 1 and 2 also give up depth entirely. Level 3 keeps real
+     shadows, which is most of what separates it from level 2. */
+  :root[data-polish="1"], :root[data-polish="2"]{
+    --key-shadow:transparent;
+  }
+  :root[data-polish="1"] *, :root[data-polish="2"] *, :root[data-polish="3"] *{
+    text-shadow:none !important;
+    backdrop-filter:none !important;
+  }
+  :root[data-polish="1"] *, :root[data-polish="2"] *{
+    box-shadow:none !important;
+  }
+  /* The pooled ambient light and the magnification vignette are pure
+     atmosphere, so they are the first things to go. */
+  :root[data-polish="1"] .app::before,
+  :root[data-polish="2"] .app::before,
+  :root[data-polish="3"] .app::before{ display:none; }
+  :root[data-polish="1"] .app::after,
+  :root[data-polish="2"] .app::after{ display:none; }
+
+  /* Square corners read as "nobody styled this" faster than anything
+     else, which is exactly what level 1 is for. */
+  :root[data-polish="1"] .key,
+  :root[data-polish="1"] .dock-key,
+  :root[data-polish="1"] .suggestion-key,
+  :root[data-polish="1"] .star-btn,
+  :root[data-polish="1"] .output-text,
+  :root[data-polish="1"] .settings-panel,
+  :root[data-polish="1"] .tutorial-card,
+  :root[data-polish="1"] .auth-card,
+  :root[data-polish="1"] .auth-form input,
+  :root[data-polish="1"] .auth-tabs,
+  :root[data-polish="1"] .auth-tab,
+  :root[data-polish="1"] .settings-tabs,
+  :root[data-polish="1"] .settings-tab,
+  :root[data-polish="1"] .panel-btn,
+  :root[data-polish="1"] .primary-btn,
+  :root[data-polish="1"] .ghost-btn,
+  :root[data-polish="1"] .icon-btn,
+  :root[data-polish="1"] .text-btn,
+  :root[data-polish="1"] .stat-item,
+  :root[data-polish="1"] .stat-chart-card,
+  :root[data-polish="1"] .swatch,
+  :root[data-polish="1"] .real-tracker-status,
+  :root[data-polish="1"] .badge,
+  :root[data-polish="1"] .legend-grad,
+  :root[data-polish="1"] .ghost-text,
+  :root[data-polish="1"] .royale-lobby-card,
+  :root[data-polish="1"] .royale-race-banner,
+  :root[data-polish="1"] .royale-track-bar,
+  :root[data-polish="1"] .royale-track-fill,
+  :root[data-polish="1"] .calib-banner,
+  :root[data-polish="1"] .calib-summary{ border-radius:0; }
+
+  :root[data-polish="2"] .key,
+  :root[data-polish="2"] .dock-key,
+  :root[data-polish="2"] .suggestion-key,
+  :root[data-polish="2"] .star-btn,
+  :root[data-polish="2"] .output-text,
+  :root[data-polish="2"] .settings-panel,
+  :root[data-polish="2"] .tutorial-card,
+  :root[data-polish="2"] .auth-card,
+  :root[data-polish="2"] .auth-form input,
+  :root[data-polish="2"] .auth-tabs,
+  :root[data-polish="2"] .auth-tab,
+  :root[data-polish="2"] .settings-tabs,
+  :root[data-polish="2"] .settings-tab,
+  :root[data-polish="2"] .panel-btn,
+  :root[data-polish="2"] .primary-btn,
+  :root[data-polish="2"] .ghost-btn,
+  :root[data-polish="2"] .icon-btn,
+  :root[data-polish="2"] .text-btn,
+  :root[data-polish="2"] .stat-item,
+  :root[data-polish="2"] .stat-chart-card,
+  :root[data-polish="2"] .swatch,
+  :root[data-polish="2"] .real-tracker-status,
+  :root[data-polish="2"] .badge,
+  :root[data-polish="2"] .legend-grad,
+  :root[data-polish="2"] .ghost-text,
+  :root[data-polish="2"] .royale-lobby-card,
+  :root[data-polish="2"] .royale-race-banner,
+  :root[data-polish="2"] .royale-track-bar,
+  :root[data-polish="2"] .royale-track-fill,
+  :root[data-polish="2"] .calib-banner,
+  :root[data-polish="2"] .calib-summary{ border-radius:3px; }
+
+  /* Both of these are drawn with gradients: flatten the confidence
+     legend to one swatch and the brand iris to a plain disc. */
+  :root[data-polish="1"] .legend-grad,
+  :root[data-polish="2"] .legend-grad{ background:rgba(var(--focus-rgb),0.55); }
+  :root[data-polish="1"] .brand-mark,
+  :root[data-polish="2"] .brand-mark{ background:var(--accent); }
+
+  /* Keys flying in on load is a flourish, not information. */
+  :root[data-polish="1"] .keyboard.intro .key,
+  :root[data-polish="2"] .keyboard.intro .key{ animation:none; }
+
   .high-contrast .output-text,
   .high-contrast .swatch{ border-width:2px; }
   .high-contrast .key.hover{ border-color:var(--text); }
@@ -511,11 +876,16 @@
         <button type="submit" class="primary-btn">Create account</button>
       </form>
       <p class="auth-error" id="authError" hidden></p>
+      <div class="auth-divider"><span>or</span></div>
+      <button type="button" class="ghost-btn guest-btn" id="guestBtn">Continue as guest</button>
+      <p class="auth-platform-note">Try everything straight away with no account. Nothing is saved: when you close the tab, your settings, favorites, stats and the dwell model's training all go with it.</p>
       <p class="auth-note">Synced to any device where you open this page signed in to Claude, and always saved in this browser too as a backup — no one can browse or pick someone else's name from a list, you have to know it. That said, this is a privacy screen against casual snooping, not real account security: don't reuse a password you use anywhere real.</p>
     </div>
   </div>
 
   <div class="body-row">
+    <button class="rail-tab for-sug" id="railTabSug" type="button" aria-label="Show or hide suggested words" hidden>words</button>
+
     <aside class="suggestions" id="suggestions">
       <h2 title="Suggestions always require a click (a stand-in for a blink) to select — gaze can rest here freely without picking one.">Suggested words</h2>
       <div class="suggestion-list" id="suggestionList">
@@ -539,8 +909,8 @@
 
       <main class="board-wrap">
         <div class="legend">
-          <span class="legend-grad" aria-hidden="true"></span>
-          predicted next letter &mdash; more solid means the algorithm is more confident
+          <span class="legend-size" aria-hidden="true"><b>a</b><b>a</b><b>a</b></span>
+          predicted next letter &mdash; the larger a key is drawn, the more confident the algorithm
         </div>
         <div class="keyboard" id="keyboard"></div>
         <div class="dock">
@@ -552,6 +922,8 @@
         </div>
       </main>
     </div>
+
+    <button class="rail-tab for-fav" id="railTabFav" type="button" aria-label="Show or hide favorites" hidden>saved</button>
 
     <aside class="favorites" id="favorites">
       <h2 title="Favorites always require a click (a stand-in for a blink) to select — gaze can rest here freely without picking one.">Favorites</h2>
@@ -576,6 +948,12 @@
     </div>
 
     <div class="settings-panel-body" data-tab="appearance" role="tabpanel">
+      <div class="setting-row">
+        <label>Visual polish <span class="row-value" id="polishValue">Year of polish</span></label>
+        <input type="range" id="polishSlider" min="1" max="5" step="1" value="5">
+        <div class="setting-hint">How finished the interface looks, from something thrown together in an afternoon up to the full thing. It changes appearance only - every key, every prediction and every setting works exactly the same at level 1 as at level 5.</div>
+      </div>
+
       <div class="setting-row">
         <label>Color scheme</label>
         <div class="radio-group">
@@ -627,13 +1005,30 @@
       <div class="setting-row">
         <label>Keyboard size <span class="row-value" id="keyScaleValue">100%</span></label>
         <input type="range" id="keyScaleSlider" min="80" max="200" step="5" value="100">
-        <div class="setting-hint">Scales the whole board - keys and the space between them together - so nothing overlaps as it grows.</div>
+        <div class="setting-hint">Multiplies the size the board works out for itself. At 100% the keyboard already fills the screen; above that it deliberately overflows and the board scrolls.</div>
       </div>
 
       <div class="setting-row">
-        <label>Show gaze dot <span class="row-value" id="gazeDotValue">on</span></label>
-        <button class="switch" id="gazeDotSwitch" role="switch" aria-checked="true" aria-label="Toggle gaze dot"></button>
+        <label>Board shape</label>
+        <div class="radio-group">
+          <label><input type="radio" name="boardShape" value="wide" checked> Wide &mdash; 10 &times; 3 (biggest letters)</label>
+          <label><input type="radio" name="boardShape" value="compact"> Compact &mdash; 6 &times; 5 (narrow screens)</label>
+        </div>
+        <div class="setting-hint">Thirty keys either way. Spreading them across ten columns and three rows instead of six and five uses a landscape screen properly, which makes every character roughly twice the size.</div>
       </div>
+
+      <div class="setting-row">
+        <label>Hide the side panels <span class="row-value" id="autoRailsValue">on</span></label>
+        <button class="switch" id="autoRailsSwitch" role="switch" aria-checked="true" aria-label="Toggle auto-hiding side panels"></button>
+        <div class="setting-hint">Collapses the suggestions and favorites panels down to a thin strip at each edge, giving the whole screen to the keyboard. Look at a strip and blink to slide that panel out; blink again to put it away.</div>
+      </div>
+
+      <div class="setting-row">
+        <label>Show pointer <span class="row-value" id="gazeDotValue">on</span></label>
+        <button class="switch" id="gazeDotSwitch" role="switch" aria-checked="true" aria-label="Toggle the on-screen pointer"></button>
+        <div class="setting-hint">The marker showing where the board thinks you're looking - your mouse now, your gaze once the webcam tracker is running.</div>
+      </div>
+
     </div>
 
     <div class="settings-panel-body" data-tab="input" role="tabpanel" hidden>
@@ -648,7 +1043,8 @@
       <div class="setting-row">
         <label>Adaptive dwell AI <span class="row-value" id="adaptiveValue">on</span></label>
         <button class="switch" id="adaptiveSwitch" role="switch" aria-checked="true" aria-label="Toggle adaptive dwell timing"></button>
-        <div class="setting-hint">Recalculates dwell time every 10 seconds from your recent backspace rate and typing speed.</div>
+        <div class="setting-hint">Learns how long you personally need to hold a key. Every selection trains a model of how likely a misfire is, given the hold time, how steady your gaze was, which key it is, how long you have been typing and whether you just made a mistake; the board then solves for the hold time that costs the least total time per correct letter, counting the backspace and the retry a misfire would cost. Individual keys earn their own timing, and the model is saved to your profile, so it keeps improving across sessions. See it working in the Stats tab.</div>
+        <div class="setting-hint">Recalculated after every selection, not on a timer.</div>
       </div>
 
       <div class="setting-row">
@@ -671,13 +1067,24 @@
 
     <div class="settings-panel-body" data-tab="predictions" role="tabpanel" hidden>
       <div class="setting-row">
-        <label>Next-letter highlighting <span class="row-value" id="predictionValue">on</span></label>
-        <button class="switch" id="predictionSwitch" role="switch" aria-checked="true" aria-label="Toggle prediction highlighting"></button>
+        <label>Next-letter prediction <span class="row-value" id="predictionValue">on</span></label>
+        <button class="switch" id="predictionSwitch" role="switch" aria-checked="true" aria-label="Toggle next-letter prediction"></button>
+        <div class="setting-hint">For every word in the dictionary that could still finish what you are typing, the letter that would come next earns that word's frequency as a vote. The letters with the most votes are the prediction.</div>
       </div>
 
       <div class="setting-row">
-        <label>Highlight strength <span class="row-value" id="strengthValue">100%</span></label>
+        <label>Show the prediction</label>
+        <div class="radio-group">
+          <label><input type="radio" name="predictionDisplay" value="resize" checked> On the keyboard &mdash; likely keys grow, the rest shrink</label>
+          <label><input type="radio" name="predictionDisplay" value="hidden"> Invisibly &mdash; the board holds still but still helps</label>
+        </div>
+        <div class="setting-hint">Invisibly does not mean off, and it does not mean weaker. The board is drawn with every key the same size, but the likely keys still have the larger <em>catchment areas</em> they would have had &mdash; so a glance that lands slightly off a likely letter still selects it, while nothing on screen moves. This works because aiming a gaze is mostly ballistic: the aim is committed before the eye arrives, so what helps is how much area a key answers to, not how much of it you can see. The suggested words and the adaptive dwell model use the prediction either way.</div>
+      </div>
+
+      <div class="setting-row">
+        <label>Size effect <span class="row-value" id="strengthValue">100%</span></label>
         <input type="range" id="strengthSlider" min="20" max="150" step="10" value="100">
+        <div class="setting-hint">How far the keys grow and shrink. The board's rows and columns take different shares of the screen rather than the keys shrinking inside fixed squares, so it stays completely filled in with no gaps &mdash; at 100% the most likely key is about twice the size of a dead one. Every track is even again at the start of each new word.</div>
       </div>
     </div>
 
@@ -695,7 +1102,7 @@
           <label><input type="radio" name="gazeIndicator" value="simulate"> Simulated webcam</label>
           <label><input type="radio" name="gazeIndicator" value="real"> Real webcam (experimental)</label>
         </div>
-        <div class="setting-hint">Simulated webcam replaces the small dot with a fuzzy, wandering blob approximating what a plain camera (no IR illumination or corneal-reflection tracking) actually outputs, instead of the mouse's perfect coordinates - and it isn't just cosmetic: the blob's own jittered position, not the real cursor, is what the keyboard actually hit-tests for dwell selection, so a wrong guess here is a wrong letter there. Within the blob, color runs darkest and most solid at the center (the actual estimate) and fades toward its edge (the surrounding uncertainty) - like a real confidence heatmap. Its hue shifts blue as recent movement speed increases (lower confidence mid-saccade) and orange as the mouse settles into a steadier fixation. Shape isn't fixed either: it's a little taller than wide even at rest (video-based trackers measure vertical gaze less precisely than horizontal - smaller range of motion, harder to detect), and stretches further along whatever direction it's currently moving, more so the faster it moves (webcam frame rate and processing lag mean the reported position blurs and trails behind the real one during fast eye movement) - with a softly morphing outline so it reads as a blob settling rather than a shape shaking in place. Real webcam replaces all of that with an actual eye tracker: <a href="https://webgazer.cs.brown.edu/" target="_blank" rel="noopener">WebGazer.js</a> (Brown University, open source since 2016) reads your real webcam through your browser and predicts where you're looking, using the exact same blob and key-selection pipeline described above - it's genuinely driving the keyboard, not a demo. Video never leaves this device; everything runs locally in your browser. It needs camera permission and a moment to load its face-tracking model, gets more accurate the more you use it, and its accuracy depends entirely on your real webcam, lighting and camera angle, not the slider below. For the best real-world accuracy: sit at a consistent, comfortable distance (roughly arm's length, ~50-60cm - a quick way to check without measuring anything: hold your arm straight out toward the screen, and if your fingertips just about reach it, you're in the right range), get your face evenly lit from the front rather than backlit or lit from below, put the camera as close to eye level as you can, keep your head fairly still and move your eyes rather than your head, and recalibrate whenever your seating, lighting or distance changes. The dashed oval on the camera preview in the corner is a fit-your-face-here guide - lining your face up inside it every time is a fast, repeatable way to get back to roughly the same distance and centering your calibration was actually trained on. Even under ideal conditions, published webcam-only eye tracking tops out around 2-4&deg; of accuracy - noticeably looser than a real IR tracker - so some residual imprecision is the technology's real ceiling, not something calibration alone fixes. Vertical tracking in particular is well documented as less precise than horizontal for this kind of tracker (smaller eye range of motion, eyelid occlusion), which this build partially compensates for with a vertical gain correction.</div>
+        <div class="setting-hint">Simulated webcam replaces the small dot with a fuzzy, wandering blob approximating what a plain camera (no IR illumination or corneal-reflection tracking) actually outputs, instead of the mouse's perfect coordinates - and it isn't just cosmetic: the blob's own jittered position, not the real cursor, is what the keyboard actually hit-tests for dwell selection, so a wrong guess here is a wrong letter there. Within the blob, color runs darkest and most solid at the center (the actual estimate) and fades toward its edge (the surrounding uncertainty) - like a real confidence heatmap. Its hue shifts blue as recent movement speed increases (lower confidence mid-saccade) and orange as the mouse settles into a steadier fixation. Shape isn't fixed either: it's a little taller than wide even at rest (video-based trackers measure vertical gaze less precisely than horizontal - smaller range of motion, harder to detect), and stretches further along whatever direction it's currently moving, more so the faster it moves (webcam frame rate and processing lag mean the reported position blurs and trails behind the real one during fast eye movement) - with a softly morphing outline so it reads as a blob settling rather than a shape shaking in place. Real webcam replaces all of that with genuine eye tracking through your camera, driving the exact same blob and key-selection pipeline described above - it's really steering the keyboard, not a demo. Video never leaves this device; everything runs locally in your browser. By default it uses the <b>Gaze Board tracker</b>, built for this keyboard: Google's MediaPipe face model finds 478 points on your face in every frame, both irises included; the tracker measures where each iris sits inside its eye in a coordinate frame fixed to your head, so turning your head isn't mistaken for moving your eyes, and maps that to the screen with a model picked by cross-validation during a 5&frac12;-minute calibration (dots, moving targets, a few gentle head movements, then an accuracy test on points it never trained on). It keeps learning afterwards: every letter you keep becomes a free new calibration point, and one you backspace is thrown away. The original <a href="https://webgazer.cs.brown.edu/" target="_blank" rel="noopener">WebGazer.js</a> library (Brown University, 2016) is still available below for comparison, and <b>Measure accuracy</b> tests either one with exactly the same twelve dots. For the best accuracy with either: sit at a consistent, comfortable distance (roughly arm's length, ~50-60cm - hold your arm straight out toward the screen, and if your fingertips just about reach it, you're in range), light your face evenly from the front rather than from behind or below, put the camera as close to eye level as you can, and recalibrate when your seat, lighting or distance changes a lot - the quick tune-up takes about 25 seconds. Even so, a plain webcam is looser than a dedicated infrared tracker; published webcam results mostly fall around 2-4&deg;, and the calibration's results screen tells you exactly what you got, in pixels and in degrees.</div>
       </div>
       <div class="setting-row" id="webcamQualityRow" hidden>
         <label>Webcam quality <span class="row-value" id="webcamQualityValue">Typical laptop webcam</span></label>
@@ -705,8 +1112,68 @@
       <div class="setting-row" id="realTrackerRow" hidden>
         <label>Real webcam tracker</label>
         <p class="real-tracker-status" id="realTrackerStatus" hidden></p>
+        <div class="radio-group" id="gazeEngineGroup">
+          <label><input type="radio" name="gazeEngine" value="gazeboard" checked> Gaze Board tracker (recommended)</label>
+          <label><input type="radio" name="gazeEngine" value="webgazer"> WebGazer (the original library, for comparison)</label>
+        </div>
+        <p class="setting-hint" id="gbSummary" hidden></p>
         <button class="panel-btn" id="realRecalibrateBtn" hidden>Recalibrate eye tracking</button>
-        <div class="setting-hint">The small video box in the corner is WebGazer's own view of your face - it's how you can tell it's genuinely tracking you rather than faking it. Every letter, dock button, suggestion and favorite is gaze-driven while this is on: sustained gaze selects a key (typing mode) or a click confirms whatever you're looking at (blink mode) - the click can come from anywhere, a real switch included, since gaze is doing the pointing. If the camera prompt never appears, or nothing ever tracks, this page is probably embedded in a viewer that blocks camera access - try opening it in its own browser tab.</div>
+        <button class="panel-btn" id="realMeasureBtn" hidden>Measure accuracy</button>
+        <div class="setting-hint">Every key, dock button, suggestion and favorite is gaze-driven while this is on: holding your gaze selects (typing mode), and a deliberate long blink or a click confirms whatever you are looking at (blink mode). <b>Measure accuracy</b> shows twelve test dots and reports the error using exactly what the keyboard sees, after all filtering - switch engines and measure both to compare them on your own face, camera and lighting. If the camera prompt never appears, open this page in its own browser tab.</div>
+      </div>
+
+      <div class="setting-row" id="gbPreviewRow" hidden>
+        <label>Camera preview <span class="row-value" id="gazePreviewValue">on</span></label>
+        <button class="switch" id="gazePreviewSwitch" role="switch" aria-checked="true" aria-label="Toggle the camera preview"></button>
+        <div class="setting-hint">A small mirrored view of the camera in the corner, with the eye outlines and irises the tracker has found drawn on top. The quickest way to spot glare on glasses, a shadow over one eye, or a face drifting out of frame.</div>
+      </div>
+
+      <div class="setting-row" id="gbBlinkRow" hidden>
+        <label>Blink to select <span class="row-value" id="blinkSelectValue">on</span></label>
+        <button class="switch" id="blinkSelectSwitch" role="switch" aria-checked="true" aria-label="Toggle blink to select"></button>
+        <label style="margin-top:12px">Blink length <span class="row-value"><span id="blinkMsValue">450</span> ms</span></label>
+        <input type="range" id="blinkMsSlider" min="300" max="1000" step="25" value="450">
+        <div class="setting-hint">A deliberate blink held for at least this long counts as a click: it confirms whatever you are looking at in blink mode, and picks suggestions and favorites in typing mode. Natural blinks last roughly 100-300ms, so they are ignored. The selection uses where you were looking just before your eyes started to close, not the meaningless position while they are shut. Raise the length if ordinary blinks are being caught.</div>
+      </div>
+
+      <div class="setting-row">
+        <label>Magnify where you look <span class="row-value" id="gazeZoomValue">off</span></label>
+        <button class="switch" id="gazeZoomSwitch" role="switch" aria-checked="false" aria-label="Toggle magnify-where-you-look"></button>
+        <div class="setting-hint">Slowly zooms the board toward wherever you're looking - the real tracker's estimate when it's running, the mouse otherwise - so letters grow as you settle on one, then eases back out when you look somewhere else. It grows at one steady rate the whole way rather than easing off as it arrives, so the longer you hold still the bigger it gets, in direct proportion - and looking away runs the same ramp backwards, several times faster. Magnification that follows gaze is a real assistive-tech pattern: it trades seeing the whole board at once for much bigger targets where it actually counts, which is exactly the trade an imprecise tracker wants. Zoom is applied as a transform on the board, and hit-testing reads the on-screen rectangles, so the key you're looking at stays the key that gets selected at any zoom level.</div>
+      </div>
+
+      <!-- TEMPORARY tuning controls for the two zoom stages. Each one
+           drives the matching GAZE_ZOOM_* value through applyZoomTuning(),
+           so what the sliders change is exactly what the frame loop
+           reads - there is no second copy of these numbers anywhere. -->
+      <div id="zoomTuneRows" hidden>
+        <div class="setting-row">
+          <label>Zoom speed <span class="row-value" id="zoomSpeedValue">0.40x/s</span></label>
+          <input type="range" id="zoomSpeedSlider" min="5" max="200" step="5" value="40">
+          <div class="setting-hint">How much bigger the board gets per second of holding still - the same rate from start to finish. The bracketed figure is how long that takes to reach Max zoom from normal size. <strong>Temporary tuning control.</strong></div>
+        </div>
+
+        <div class="setting-row">
+          <label>Max zoom <span class="row-value" id="zoomMaxValue">2.45x</span></label>
+          <input type="range" id="zoomMaxSlider" min="110" max="400" step="5" value="245">
+          <div class="setting-hint">How far it can go in total. It climbs at the rate above until it reaches this, then holds there for as long as you keep looking at the same spot. <strong>Temporary tuning control.</strong></div>
+        </div>
+
+        <div class="setting-row">
+          <label>Release speed <span class="row-value" id="zoomReleaseValue">3.50x/s</span></label>
+          <input type="range" id="zoomReleaseSlider" min="50" max="1000" step="25" value="350">
+          <div class="setting-hint">The same thing in reverse, for when you look away. Keep it well above Zoom speed, or the board stays blown up around somewhere you have already left. <strong>Temporary tuning control.</strong></div>
+        </div>
+
+        <div class="setting-row">
+          <label>Hold tolerance <span class="row-value" id="zoomSteadyValue">34 px</span></label>
+          <input type="range" id="zoomSteadySlider" min="6" max="120" step="2" value="34">
+          <div class="setting-hint">How much the estimate may jump between frames and still count as holding still. Too low and normal tracker jitter keeps cancelling the zoom; too high and it carries on growing while you are already moving away. <strong>Temporary tuning control.</strong></div>
+        </div>
+
+        <div class="setting-row">
+          <button class="text-btn" id="zoomTuneReset" type="button">Reset magnification to defaults</button>
+        </div>
       </div>
     </div>
 
@@ -779,6 +1246,10 @@
 </div>
 
 <script src="dictionary.js"></script>
+<!-- The Gaze Board eye tracker. If these two files are missing the page
+     still works: "Real webcam" quietly falls back to WebGazer. -->
+<script src="gaze-core.js"></script>
+<script src="gaze-tracker.js"></script>
 <script>
 (function(){
   "use strict";
@@ -800,25 +1271,74 @@
      approximate frequency straight from each word's position in that order
      — no server or live Python needed at runtime.
      ============================================================ */
+  /* Ported from next_letter.py. That file uses wordfreq's
+     word_frequency(), which is a LINEAR probability - "the" at 0.0537
+     against "quill" at 0.0000013, a gap of about forty thousand times -
+     rather than the compressed log scale of zipf_frequency(). The
+     difference is not cosmetic: under linear weights the handful of
+     genuinely common words decide the answer almost on their own, and a
+     thousand rare words that happen to share a prefix cannot outvote
+     them. That is the behaviour the Python version was tuned for, so
+     this reproduces it.
+
+     There is no wordfreq at runtime here, so the weight is rebuilt from
+     each word's POSITION in FULL_DICTIONARY, which is ordered most
+     common first. Zipf's law is what makes that work: frequency falls
+     off predictably with rank, so rank is enough to recover the shape.
+     approxZipf() gives the log value the way the dictionary was built,
+     and wordFrequencyAt() converts it back to the linear scale the
+     Python code sums in. */
   function approxZipf(rank){ return Math.max(0.8, 7.6 - Math.log2(rank + 2) * 0.85); }
+  function wordFrequencyAt(rank){ return Math.pow(10, approxZipf(rank) - 9); }
+
+  /* next_letter.py, line for line:
+
+       for word in DICTIONARY:
+         if current_word == word[:len(current_word)]:
+           if len(word) > len(current_word):
+             matching_dictionary_words.append(word)
+
+       for word in matching_dictionary_words:
+         letter = word[len(current_word)]
+         letter_frequency_hashmap[letter] += WORD_FREQ.get(word, 0)
+
+     The two loops are fused into one pass here - there is no reason to
+     build the intermediate list when nothing else reads it - but the
+     arithmetic is identical. The "longer than the prefix" test is the
+     load-bearing one: a word that has already ended has no next letter
+     to offer and must not vote. */
   function defaultPredictor(currentWord, fullText){
     var prefix = currentWord.toLowerCase();
     var prefixLen = prefix.length;
-    var weights = {};
+    var scores = {};
     for(var i=0; i<FULL_DICTIONARY.length; i++){
       var word = FULL_DICTIONARY[i];
       if(word.length > prefixLen && word.slice(0, prefixLen) === prefix){
         var nextLetter = word[prefixLen];
-        var weight = approxZipf(i);
-        weights[nextLetter] = (weights[nextLetter] || 0) + weight;
+        scores[nextLetter] = (scores[nextLetter] || 0) + wordFrequencyAt(i);
       }
     }
-    var entries = Object.keys(weights).map(function(letter){ return [letter, weights[letter]]; });
-    entries.sort(function(a,b){ return b[1]-a[1]; });
-    entries = entries.slice(0,6);
+    var entries = Object.keys(scores).map(function(letter){ return [letter, scores[letter]]; });
+    entries.sort(function(a, b){ return b[1] - a[1]; });
+    /* Every letter that ANY surviving word could produce is returned, not
+       just the top handful. The difference matters for the board: a letter
+       missing from this list is one that no word in 234,450 can continue
+       with, and that is a far stronger statement than "unlikely". The
+       keyboard draws those letters tiny, and it can only tell them apart
+       from merely-unlikely ones if the unlikely ones are in here. */
     if(!entries.length) return [];
-    var maxWeight = entries[0][1];
-    return entries.map(function(e){ return { letter:e[0].toUpperCase(), confidence: Math.min(1, e[1]/maxWeight) }; });
+    /* Confidence is each letter's share of the total weight across the
+       letters still in play, not its share of the winner. Share of the
+       winner would call every single-candidate prefix "100% confident"
+       even when only one obscure word remains, and the keyboard would
+       shout about it. A share of the total says what it should: this
+       letter accounts for most of the probability mass left. */
+    var total = 0;
+    for(var j=0; j<entries.length; j++) total += entries[j][1];
+    if(!(total > 0)) return [];
+    return entries.map(function(e){
+      return { letter: e[0].toUpperCase(), confidence: Math.min(1, e[1] / total) };
+    });
   }
   var activePredictor = defaultPredictor;
   window.AAC = { setPredictor: function(fn){ activePredictor = fn; } };
@@ -898,9 +1418,13 @@
   /* Above 115% keyboard size, reshape from 6 columns x 5 rows to 10 columns
      x 3 rows - cells move off the bottom and out to the sides instead of
      stacking taller, spreading the board wider and shorter as it grows. */
+  /* Wide and short by default: ten across, three down. The same thirty
+     cells either way, but spread over a landscape screen instead of a
+     square one, which is what lets each character be roughly twice the
+     size. Compact stays available for narrow windows and tablets. */
   function updateGridShape(){
-    if(settings.keyScale > 1.15){ COLS = 10; ROWS = 3; }
-    else { COLS = 6; ROWS = 5; }
+    if(settings && settings.boardShape === 'compact'){ COLS = 6; ROWS = 5; }
+    else { COLS = 10; ROWS = 3; }
   }
   function rebuildLayouts(){
     LAYOUTS = { optimized: makeOptimizedLayout(), alphabetical: makeAlphabeticalLayout() };
@@ -915,7 +1439,12 @@
     predictionOn:true, highlightStrength:1.0, keyScale:1.0, showGazeDot:true, typingMode:true, blinkMode:false,
     autoSpacebarEnabled:false, autoSpacebarDelay:300,
     accentColor:'teal', panelPlacement:'normal', contrastMode:'standard', confidenceColor:'amber',
-    colorScheme:'system', gazeIndicator:'default', webcamQuality:50
+    colorScheme:'system', gazeIndicator:'default', webcamQuality:50, gazeZoom:false,
+    predictionDisplay:'resize',
+    polish:5,
+    boardShape:'wide', autoRails:true,
+    gazeEngine:'gazeboard', gazePreview:true, blinkSelect:true, blinkMs:450,
+    zoomSpeed:40, zoomMax:245, zoomRelease:350, zoomSteady:34
   };
 
   // Open to every signed-in profile now - kept as its own function
@@ -1178,6 +1707,10 @@
   // localStorage without duplicating that branch everywhere.
   function persistProfileData(){
     if(!currentProfile) return;
+    // A guest session is deliberately amnesiac. Blocking it here rather
+    // than at each of the ~12 call sites means nothing can accidentally
+    // leave a guest's data behind in this browser later on.
+    if(isGuestSession) return;
     // Wrapped defensively: this runs synchronously inside things like
     // toggleFavorite(), and a throw here (a capability namespace not
     // actually being ready, a bad path) must never stop the caller from
@@ -1198,6 +1731,7 @@
   // once with blank defaults below, but the auth gate sits on top of it
   // (z-index 50, opaque) and blocks every click until then.
   var currentProfile = null;
+  var isGuestSession = false;
   var profileData = { settings: Object.assign({}, DEFAULT_SETTINGS), calibration: null, favorites: [], adaptiveHistory: [] };
 
   var settings = Object.assign({}, DEFAULT_SETTINGS, profileData.settings);
@@ -1211,6 +1745,7 @@
   // keys, accepted suggestions/favorites/ghost text - counts the same
   // way, and backspace-driven shrinkage never counts as progress.
   var sessionCharsTyped = 0, sessionWordsCompleted = 0, lastBufferLenForStats = 0, lastSpaceCountForStats = 0;
+  var lastWordCountForLearning = 0;
 
   function saveSettings(){
     if(!currentProfile) return;
@@ -1273,13 +1808,112 @@
     return '<div class="stat-chart-card"><div class="stat-chart-title">'+title+'<span class="stat-chart-current">'+current+'</span></div>' +
       buildSparklineSVG(values) + '</div>';
   }
+
+  /* What the model currently believes, drawn out. The point of showing
+     this is that an adaptive system nobody can inspect is indistinguishable
+     from a random one - the cost curve, its minimum, and the nine weights
+     are the whole algorithm, so they are all on the page. */
+  var DWELL_WEIGHT_LABELS = {
+    bias:'baseline', dwell:'hold time', gaze:'gaze input', stability:'gaze jitter',
+    eccentricity:'key position', smallKey:'key size', fatigue:'session length',
+    streak:'recent errors', predicted:'predicted key'
+  };
+  function dwellCurveSVG(){
+    var data = dwellLastCurve;
+    if(!data) return '';
+    var c = data.curve, W = 320, H = 112, L = 34, R = 10, T = 8, B = 22;
+    var lo = Infinity, hi = -Infinity;
+    for(var i=0; i<c.length; i++){ lo = Math.min(lo, c[i].cost); hi = Math.max(hi, c[i].cost); }
+    if(!(hi > lo)) return '';
+    var x = function(d){ return L + (d - DWELL_MIN) / (DWELL_MAX - DWELL_MIN) * (W - L - R); };
+    var y = function(v){ return T + (1 - (v - lo) / (hi - lo)) * (H - T - B); };
+    var path = '';
+    for(var j=0; j<c.length; j++) path += (j ? 'L' : 'M') + x(c[j].d).toFixed(1) + ' ' + y(c[j].cost).toFixed(1) + ' ';
+    var bx = x(data.best), by = y(data.bestCost);
+    return '<svg class="dm-curve" viewBox="0 0 ' + W + ' ' + H + '" role="img" ' +
+      'aria-label="Predicted time per correct character against dwell time. Lowest at ' + data.best + ' milliseconds.">' +
+      '<line x1="' + L + '" y1="' + (H-B) + '" x2="' + (W-R) + '" y2="' + (H-B) + '" stroke="var(--border)" stroke-width="1" fill="none"/>' +
+      '<line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + (H-B) + '" stroke="var(--border)" stroke-width="1" fill="none"/>' +
+      '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>' +
+      '<line x1="' + bx.toFixed(1) + '" y1="' + T + '" x2="' + bx.toFixed(1) + '" y2="' + (H-B) + '" stroke="var(--focus)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>' +
+      '<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="3.5" fill="var(--focus)"/>' +
+      '<text x="' + L + '" y="' + (H-7) + '" font-size="9" fill="var(--muted)">' + DWELL_MIN + 'ms</text>' +
+      '<text x="' + (W-R) + '" y="' + (H-7) + '" font-size="9" fill="var(--muted)" text-anchor="end">' + DWELL_MAX + 'ms</text>' +
+      '<text x="' + Math.min(W-R-4, Math.max(L+4, bx)).toFixed(1) + '" y="' + (H-7) + '" font-size="9" fill="var(--focus)" text-anchor="middle">' + data.best + '</text>' +
+      '<text x="4" y="' + (T+8) + '" font-size="9" fill="var(--muted)">slow</text>' +
+      '<text x="4" y="' + (H-B-1) + '" font-size="9" fill="var(--muted)">fast</text>' +
+      '</svg>';
+  }
+  function dwellWeightBars(){
+    var out = '';
+    // Scaled against the largest weight present, so the bars stay
+    // readable however far training has moved any single one.
+    var peak = 0.5;
+    for(var i=0; i<DWELL_FEATURES.length; i++) peak = Math.max(peak, Math.abs(dwellModel.w[DWELL_FEATURES[i]]));
+    for(var k=0; k<DWELL_FEATURES.length; k++){
+      var f = DWELL_FEATURES[k], v = dwellModel.w[f];
+      var frac = Math.min(1, Math.abs(v) / peak) * 50;
+      var style = v >= 0 ? 'left:50%;width:' + frac.toFixed(1) + '%'
+                         : 'right:50%;width:' + frac.toFixed(1) + '%';
+      out += '<div class="dm-w"><span class="dm-w-name">' + (DWELL_WEIGHT_LABELS[f] || f) + '</span>' +
+             '<span class="dm-w-track"><span class="dm-w-mid"></span>' +
+             '<span class="dm-w-bar ' + (v >= 0 ? 'pos' : 'neg') + '" style="' + style + '"></span></span>' +
+             '<span class="dm-w-val">' + v.toFixed(2) + '</span></div>';
+    }
+    return out;
+  }
+  function dwellKeyNotes(){
+    var rows = [];
+    Object.keys(dwellModel.keys).forEach(function(ch){
+      var off = dwellKeyOffset(ch);
+      if(Math.abs(off) >= 8) rows.push({ ch:ch, off:off, t:dwellModel.keys[ch].t });
+    });
+    if(!rows.length) return '<div class="dm-empty">No key has enough attempts yet to have earned its own timing. Keep typing.</div>';
+    rows.sort(function(a,b){ return b.off - a.off; });
+    var slow = rows.slice(0,3).filter(function(r){ return r.off > 0; });
+    var fast = rows.slice(-3).filter(function(r){ return r.off < 0; }).reverse();
+    var html = '';
+    if(slow.length) html += 'Given extra time: ' + slow.map(function(r){
+      return '<b>' + r.ch + '</b> +' + Math.round(r.off) + 'ms'; }).join(', ') + '<br>';
+    if(fast.length) html += 'Allowed to go faster: ' + fast.map(function(r){
+      return '<b>' + r.ch + '</b> ' + Math.round(r.off) + 'ms'; }).join(', ');
+    return '<div class="dm-keys">' + html + '</div>';
+  }
+  function dwellModelPanel(){
+    if(!settings.adaptive){
+      return '<div class="dm-card"><div class="dm-title">Adaptive dwell model</div>' +
+        '<div class="dm-empty">Switched off. Dwell time is fixed at ' + settings.dwellTime +
+        'ms by the slider in Input settings.</div></div>';
+    }
+    dwellSolve(dwellContext(null, null));
+    var trained = dwellModel.n;
+    return '<div class="dm-card">' +
+      '<div class="dm-title">Adaptive dwell model</div>' +
+      '<div class="dm-sub">A logistic-regression error model trained on every selection you make, ' +
+      'solved each time for the hold time that costs the least total time per correct letter.</div>' +
+      '<div class="dm-row">' +
+        '<span class="dm-stat"><b>' + settings.dwellTime + ' ms</b>hold time now</span>' +
+        '<span class="dm-stat"><b>' + trained + '</b>selections trained on</span>' +
+        '<span class="dm-stat"><b>' + (dwellModel.globalErr * 100).toFixed(1) + '%</b>measured error rate</span>' +
+        '<span class="dm-stat"><b>' + (dwellExploreRate() * 100).toFixed(0) + '%</b>still experimenting</span>' +
+      '</div>' +
+      '<div class="dm-h">Predicted time per correct letter</div>' +
+      dwellCurveSVG() +
+      '<div class="dm-h">What it has learned matters</div>' +
+      dwellWeightBars() +
+      '<div class="dm-h">Per-key timing</div>' +
+      dwellKeyNotes() +
+      '</div>';
+  }
+
   function renderStatsCharts(history){
     if(!el.statsCharts) return;
     var recent = history.slice(-20);
     el.statsCharts.innerHTML =
       statChartCard('Typing speed (WPM)', recent.map(function(h){ return h.wpm||0; }), function(v){ return v.toFixed(1)+' wpm'; }) +
       statChartCard('Dwell time — the adaptive AI at work', recent.map(function(h){ return h.finalDwellMs||0; }), function(v){ return Math.round(v)+' ms'; }) +
-      statChartCard('Backspace rate', recent.map(function(h){ return (h.backspaceRate||0)*100; }), function(v){ return v.toFixed(0)+'%'; });
+      statChartCard('Backspace rate', recent.map(function(h){ return (h.backspaceRate||0)*100; }), function(v){ return v.toFixed(0)+'%'; }) +
+      dwellModelPanel();
   }
   /* All-time numbers blend the persisted totals with the still-in-
      progress current session (added on top, not yet saved into
@@ -1363,6 +1997,7 @@
     // form always wins.
     stopRealGazeTracking();
     stopDevGazeSim();
+    stopGazeZoom();
     if(el.gazeCalibOverlay) el.gazeCalibOverlay.hidden = true;
     closeRoyaleRace();
     closeRoyaleLobby();
@@ -1379,7 +2014,7 @@
     favorites = (profileData.favorites || []).slice();
     buffer = '';
     sessionStart = performance.now();
-    sessionCharsTyped = 0; sessionWordsCompleted = 0; lastBufferLenForStats = 0; lastSpaceCountForStats = 0;
+    sessionCharsTyped = 0; sessionWordsCompleted = 0; lastBufferLenForStats = 0; lastSpaceCountForStats = 0; lastWordCountForLearning = 0;
     cancelAutoSpacebar();
     updateGridShape();
     rebuildLayouts();
@@ -1391,10 +2026,28 @@
     renderFavorites();
     updateStarButton();
     el.calibHint.hidden = hasCalibration();
-    el.profileNameLabel.textContent = '👤 ' + username;
+    el.profileNameLabel.textContent = '👤 ' + username + (isGuestSession ? ' · not saved' : '');
     setPartyMode(favorites.some(function(f){ return f.toUpperCase() === EASTER_EGG_PHRASE; }));
     updateRoyaleAccess();
     hideAuthGate();
+  }
+
+  /* Guest mode is a real session with a real in-memory profile, not a
+     crippled one: the adaptive model trains, stats accrue, favorites
+     work, the Dev tab unlocks. The single difference is that
+     persistProfileData() refuses to write, so none of it outlives the
+     tab - which is the whole point of offering it. */
+  function continueAsGuest(){
+    clearAuthError();
+    isGuestSession = true;
+    usingPlatformAuth = false;
+    activeCloudDocRef = null;
+    completeSignIn('Guest', {
+      settings: Object.assign({}, DEFAULT_SETTINGS),
+      calibration: null,
+      favorites: [],
+      adaptiveHistory: []
+    });
   }
 
   async function attemptPlatformSignIn(){
@@ -1492,6 +2145,7 @@
     recordSessionMetrics();
     persistProfileData();
     currentProfile = null;
+    isGuestSession = false;
     usingPlatformAuth = false;
     activeCloudDocRef = null;
     buffer = '';
@@ -1532,6 +2186,7 @@
     royaleForfeitBtn: document.getElementById('royaleForfeitBtn'),
     royaleRematchBtn: document.getElementById('royaleRematchBtn'),
     authGate: document.getElementById('authGate'),
+    guestBtn: document.getElementById('guestBtn'),
     platformSignInBtn: document.getElementById('platformSignInBtn'),
     platformSignInNote: document.getElementById('platformSignInNote'),
     authDivider: document.getElementById('authDivider'),
@@ -1562,6 +2217,24 @@
     keyScaleSlider: document.getElementById('keyScaleSlider'),
     keyScaleValue: document.getElementById('keyScaleValue'),
     gazeDotSwitch: document.getElementById('gazeDotSwitch'),
+    railTabSug: document.getElementById('railTabSug'),
+    railTabFav: document.getElementById('railTabFav'),
+    autoRailsSwitch: document.getElementById('autoRailsSwitch'),
+    autoRailsValue: document.getElementById('autoRailsValue'),
+    polishSlider: document.getElementById('polishSlider'),
+    polishValue: document.getElementById('polishValue'),
+    zoomTuneRows: document.getElementById('zoomTuneRows'),
+    zoomTuneReset: document.getElementById('zoomTuneReset'),
+    zoomSpeedSlider: document.getElementById('zoomSpeedSlider'),
+    zoomSpeedValue: document.getElementById('zoomSpeedValue'),
+    zoomMaxSlider: document.getElementById('zoomMaxSlider'),
+    zoomMaxValue: document.getElementById('zoomMaxValue'),
+    zoomReleaseSlider: document.getElementById('zoomReleaseSlider'),
+    zoomReleaseValue: document.getElementById('zoomReleaseValue'),
+    zoomSteadySlider: document.getElementById('zoomSteadySlider'),
+    zoomSteadyValue: document.getElementById('zoomSteadyValue'),
+    gazeZoomSwitch: document.getElementById('gazeZoomSwitch'),
+    gazeZoomValue: document.getElementById('gazeZoomValue'),
     gazeDotValue: document.getElementById('gazeDotValue'),
     autoSpacebarSwitch: document.getElementById('autoSpacebarSwitch'),
     autoSpacebarValue: document.getElementById('autoSpacebarValue'),
@@ -1584,6 +2257,17 @@
     realTrackerStatus: document.getElementById('realTrackerStatus'),
     realRecalibrateBtn: document.getElementById('realRecalibrateBtn'),
     gazeCalibOverlay: document.getElementById('gazeCalibOverlay'),
+    realMeasureBtn: document.getElementById('realMeasureBtn'),
+    gbSummary: document.getElementById('gbSummary'),
+    gazeEngineGroup: document.getElementById('gazeEngineGroup'),
+    gbPreviewRow: document.getElementById('gbPreviewRow'),
+    gazePreviewSwitch: document.getElementById('gazePreviewSwitch'),
+    gazePreviewValue: document.getElementById('gazePreviewValue'),
+    gbBlinkRow: document.getElementById('gbBlinkRow'),
+    blinkSelectSwitch: document.getElementById('blinkSelectSwitch'),
+    blinkSelectValue: document.getElementById('blinkSelectValue'),
+    blinkMsSlider: document.getElementById('blinkMsSlider'),
+    blinkMsValue: document.getElementById('blinkMsValue'),
     gazeCalibSetup: document.getElementById('gazeCalibSetup'),
     gazeCalibStartBtn: document.getElementById('gazeCalibStartBtn'),
     gazeCalibSetupSkipBtn: document.getElementById('gazeCalibSetupSkipBtn'),
@@ -1620,6 +2304,11 @@
   // live down there with the functions that actually use it.
   var gazeDwellRegistry = [];
   var blobHoverEntry = null, blobDwellStart = null, blobCooldownEntry = null;
+  var blobDwellMs = 700;   // this selection's own dwell, which may differ per key
+  // Where the gaze was at the last selection, until the eyes move away
+  // from it (see updateBlobKeyHover), and the most recent hit-test point.
+  var blobRefractory = null, blobLastX = null, blobLastY = null, blobLastHoverT = 0;
+  var BLOB_REFRACTORY_PX = 48;
   function attachDwell(node, onCommit, isPrimaryKey){
     // isPrimaryKey nodes (keyboard keys, dock buttons) are also
     // registered as gaze/blob targets - see registerGazeTarget below.
@@ -1634,12 +2323,14 @@
       node.classList.add('hover');
       if(settings.blinkMode || !settings.typingMode) return;
       node.classList.add('dwelling');
+      var armedMs = dwellArm(node);
       timer = setTimeout(function(){
         node.classList.remove('dwelling');
         flashSelected(node);
         timer = null;
+        dwellNoteSelection(node, node.dataset ? node.dataset.ch : null, armedMs);
         onCommit();
-      }, settings.dwellTime);
+      }, armedMs);
     });
     node.addEventListener('mouseleave', function(){
       if(isPrimaryKey && blobIsDrivingKeys()) return;
@@ -1698,40 +2389,204 @@
      Keyboard rendering
      ============================================================ */
   var cancelCount = 0;
+  var keyboardIntroDone = false;
   function logCancel(){ cancelCount++; }
 
+  var BOARD_GAP = 6;
+  var boardCellW = 164, boardCellH = 142;   // the EVEN cell size, before any prediction
+
+  /* Give every key its own width, row by row.
+
+     Each row's keys are handed shares of that row's width and the shares
+     are normalised, so a row always adds up to exactly the space it has -
+     that is what keeps the board completely filled with no gaps. Because
+     the normalising happens WITHIN a row, one key's weight never affects
+     another's width, which is the whole reason this replaced a CSS grid.
+
+     A key that no surviving word can continue with gets
+     KEY_SHARE_IMPOSSIBLE, well below the neutral 1.0, so it visibly
+     collapses rather than merely being a bit narrower than the winner.
+
+     TWO GEOMETRIES. The widths worked out here are always recorded on
+     each key as _vOff/_vW, whether or not they are drawn. In "show no
+     change" mode the board is drawn with even keys but those recorded
+     widths are what the gaze hit-test uses - so a glance near a likely
+     letter still lands on it, while the board the person is looking at
+     holds perfectly still. That is deliberate, and it has a name:
+     INVISIBLE TARGET EXPANSION. It works because aiming a gaze at a key
+     is mostly ballistic - the aim is committed before the eye arrives,
+     so what helps is the size of the target's catchment area, not what
+     the person can see of it. Expanding visibly helps too, but it moves
+     the board while someone is reading it, which not everyone wants.
+
+     Pass null for "all even", which is the state at the start of a word
+     and also what clears the second geometry again. */
+  var KEY_SHARE_SPREAD = 1.0;       // a top guess is 2x the width of a neutral key
+  var KEY_SHARE_IMPOSSIBLE = 0.40;  // ...and about 5x the width of a dead one
+  function applyKeyWidths(weights){
+    if(!el.keyboard) return;
+    var rows = el.keyboard.querySelectorAll('.key-row');
+    if(!rows.length) return;
+    var hidden = weights && settings.predictionDisplay === 'hidden';
+    var byKey = {};
+    if(weights) for(var i=0; i<weights.length; i++) byKey[weights[i].ch] = weights[i].w;
+
+    for(var r=0; r<rows.length; r++){
+      var keys = rows[r].children;
+      if(!keys.length) continue;
+      rows[r].style.height = boardCellH + 'px';
+      var usable = boardCellW * keys.length;   // the gaps are flex gap, not width
+      var shares = [], k, w;
+      for(k=0; k<keys.length; k++){
+        w = weights ? (byKey[keys[k].dataset.ch] || 0) : null;
+        shares.push(w === null ? 1 : keyShare(w));
+      }
+      var implied = shareOut(shares, usable);
+      var drawn = hidden ? shareOut(shares.map(function(){ return 1; }), usable) : implied;
+      var off = 0;
+      for(k=0; k<keys.length; k++){
+        keys[k].style.width = drawn[k] + 'px';
+        keys[k].style.fontSize = Math.round(Math.min(drawn[k], boardCellH) * 0.46) + 'px';
+        // The implied layout, in the row's own coordinates. Recorded even
+        // when it is also the drawn one, so the hit-test has a single
+        // path rather than two.
+        keys[k]._vOff = off;
+        keys[k]._vW = implied[k];
+        off += implied[k] + BOARD_GAP;
+      }
+      if(!weights) for(k=0; k<keys.length; k++){ keys[k]._vOff = null; keys[k]._vW = null; }
+    }
+    // Key sizes just changed without a re-render, so the dwell model's
+    // "largest key on the board" reference has to be re-measured - it is
+    // what the smallKey feature is graded against.
+    cellAreaRef = 0;
+  }
+  /* 0 means no word can continue this way, which is a different kind of
+     statement from a low probability and gets a different kind of size. */
+  function keyShare(w){
+    if(w <= 0) return KEY_SHARE_IMPOSSIBLE;
+    return 1 + KEY_SHARE_SPREAD * Math.min(1, w);
+  }
+  /* Split `total` across keys in proportion to their shares, then hand the
+     rounding remainder to the widest one. Without that last step the
+     rounded widths would not add up and the row would end a pixel or two
+     short of full. */
+  function shareOut(shares, total){
+    var sum = shares.reduce(function(a, b){ return a + b; }, 0);
+    var px = shares.map(function(sh){ return Math.max(26, Math.floor(total * sh / sum)); });
+    var used = px.reduce(function(a, b){ return a + b; }, 0);
+    var biggest = 0;
+    for(var i=1; i<px.length; i++) if(px[i] > px[biggest]) biggest = i;
+    px[biggest] += total - used;
+    return px;
+  }
+  /* The rectangle the gaze is tested against. Normally just the key's own
+     box - but when a prediction is being applied invisibly, it is the box
+     the key WOULD have had, rebuilt from the recorded layout.
+
+     The row's live rect is the anchor rather than a stored screen
+     position, so this stays correct through scrolling; and the row's
+     on-screen width over its layout width gives the magnification, so it
+     stays correct under the zoom too. */
+  function gazeTargetRect(node){
+    if(node._vW == null || !node.parentElement) return node.getBoundingClientRect();
+    var row = node.parentElement;
+    var rr = row.getBoundingClientRect();
+    var layoutW = row.offsetWidth || rr.width || 1;
+    var scale = rr.width / layoutW;
+    var left = rr.left + node._vOff * scale;
+    return { left: left, right: left + node._vW * scale, top: rr.top, bottom: rr.bottom };
+  }
+
+  /* How big one cell can be. Takes the board wrapper's inner box, less
+     the legend and dock that share it, and divides by the grid. Returns
+     the fixed old sizes if the wrapper has no measurable box yet, so a
+     render during an odd layout moment degrades instead of collapsing. */
+  function boardCellFit(gapPx){
+    var wrap = el.keyboard && el.keyboard.parentElement;
+    if(!wrap) return [164, 142];
+    var cs = getComputedStyle(wrap);
+    var legend = el.keyboard.previousElementSibling;
+    var dock = el.keyboard.nextElementSibling;
+    var availW = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 24;
+    var availH = wrap.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+               - (legend ? legend.offsetHeight : 0)
+               - (dock ? dock.offsetHeight : 0) - 54;
+    if(!(availW > 60) || !(availH > 60)) return [164, 142];
+    return [
+      Math.floor((availW - gapPx*(COLS-1)) / COLS),
+      Math.floor((availH - gapPx*(ROWS-1)) / ROWS)
+    ];
+  }
   function renderKeyboard(){
+    cellAreaRef = 0;   // keys are about to change size; re-measure on next use
     el.keyboard.innerHTML = '';
     // Old key buttons' gaze-registry entries are pruned lazily (see
     // pruneStaleGazeTargets) once they're disconnected below, rather
     // than reset here - a full reset would also wipe dock buttons'
     // entries, which this function never re-registers.
-    // Scale the whole grid - cell size and gap - together with the keys
-    // themselves, not just the buttons inside fixed-size cells, so keys
-    // actually get bigger and further apart rather than overflowing their cell.
-    var cellW = Math.round(164 * settings.keyScale);
-    var cellH = Math.round(142 * settings.keyScale);
-    var gapPx = Math.round(6 * settings.keyScale);
-    el.keyboard.style.gridTemplateColumns = 'repeat(' + COLS + ', ' + cellW + 'px)';
-    el.keyboard.style.gridTemplateRows = 'repeat(' + ROWS + ', ' + cellH + 'px)';
+    // Cells are measured from the room the board actually has rather
+    // than from a fixed pixel size, so the keyboard fills the screen at
+    // any window size and the characters are as large as they can be.
+    // Keyboard size then multiplies on top of that fit; above 100% it
+    // deliberately overflows, and the wrapper scrolls.
+    var gapPx = BOARD_GAP;
+    var fit = boardCellFit(gapPx);
+    boardCellW = Math.max(54, Math.round(fit[0] * settings.keyScale));
+    boardCellH = Math.max(48, Math.round(fit[1] * settings.keyScale));
     el.keyboard.style.gap = gapPx + 'px';
     var layout = activeKeyset === 'secondary' ? SECONDARY_LAYOUT : LAYOUTS[settings.layout];
+    // Row containers first, then every key appended into its own row in
+    // column order - a flex row lays out in DOM order, so the sort is what
+    // keeps the board reading left to right.
+    var rowEls = [];
+    for(var ri=0; ri<ROWS; ri++){
+      var rowEl = document.createElement('div');
+      rowEl.className = 'key-row';
+      rowEl.style.height = boardCellH + 'px';
+      el.keyboard.appendChild(rowEl);
+      rowEls.push(rowEl);
+    }
+    layout = layout.slice().sort(function(a, b){ return (a.r - b.r) || (a.c - b.c); });
+    // One-time arrival, centre outward - the same order the frequency
+    // layout already ranks keys in, so the animation says something true
+    // about the board instead of just being motion. Re-renders (scale
+    // slider, keyset swap) skip it.
+    var intro = !keyboardIntroDone;
+    el.keyboard.classList.toggle('intro', intro);
     layout.forEach(function(k){
       var btn = document.createElement('button');
       btn.className = 'key';
       btn.dataset.ch = k.ch;
-      btn.style.gridColumn = (k.c+1);
-      btn.style.gridRow = (k.r+1);
-      var w = Math.round(126 * k.scale * settings.keyScale);
-      var h = Math.round(110 * k.scale * settings.keyScale);
-      btn.style.width = w + 'px';
-      btn.style.height = h + 'px';
-      btn.style.fontSize = Math.round(32 * k.scale * settings.keyScale) + 'px';
+      if(intro){
+        var ddx = (k.c+0.5) - COLS/2, ddy = (k.r+0.5) - ROWS/2;
+        btn.style.animationDelay = Math.round(Math.hypot(ddx, ddy) * 42) + 'ms';
+      }
+      // A key fills most of its cell, nudged by the frequency scale that
+      // makes central keys bigger. Clamped to just inside the cell so a
+      // scale above 1 can never push a key into its neighbour.
+      // Kept for the layout maths and the intro animation; widths are
+      // looked up by letter now, not by position.
+      btn.dataset.r = k.r;
+      btn.dataset.c = k.c;
       btn.innerHTML = ringSvg + '<span class="key-label">' + k.ch + '</span>';
       var commitFn = function(ch){ return function(){ handleCharCommit(ch); }; }(k.ch);
       attachDwell(btn, commitFn, true);
-      el.keyboard.appendChild(btn);
+      (rowEls[k.r] || el.keyboard).appendChild(btn);
     });
+    // Even widths to start with; applyPredictions() reshapes them after.
+    applyKeyWidths(null);
+    if(intro){
+      keyboardIntroDone = true;
+      // Drop the class once the last key has landed, so the inline
+      // animation-delay on each button can't fight the lens's own
+      // inline transform later.
+      setTimeout(function(){
+        el.keyboard.classList.remove('intro');
+        var keys = el.keyboard.children;
+        for(var i=0; i<keys.length; i++) keys[i].style.animationDelay = '';
+      }, 1100);
+    }
   }
 
   var dockButtons = document.querySelectorAll('.dock-key');
@@ -1762,12 +2617,24 @@
     var parts = buffer.split(/[^a-zA-Z]/);
     return parts[parts.length-1] || '';
   }
+  // Only the text since the last sentence-ending punctuation - older
+  // sentences shouldn't bias predictions for a brand new one ("I love
+  // my dog. I need ___" shouldn't drag "dog" into the second sentence's
+  // guess just because it's still sitting earlier in the buffer).
+  function currentSentenceText(){
+    var lastEnd = -1;
+    for(var i=0; i<buffer.length; i++){
+      if(buffer[i] === '.' || buffer[i] === '!' || buffer[i] === '?') lastEnd = i;
+    }
+    return buffer.slice(lastEnd+1);
+  }
   // The word before whatever's currently being typed (or before the
   // cursor, if a word just ended with a space) - this is the "looks at
   // your sentence" context clue for both word completion and the next-
-  // word ghost prediction below.
+  // word ghost prediction below. Scoped to the CURRENT sentence only.
   function previousWord(){
-    var before = buffer.slice(0, buffer.length - currentWord().length);
+    var sentence = currentSentenceText();
+    var before = sentence.slice(0, sentence.length - currentWord().length);
     var words = before.trim().split(/[^a-zA-Z]+/).filter(Boolean);
     return words.length ? words[words.length-1].toLowerCase() : '';
   }
@@ -1785,6 +2652,10 @@
     // removes one whole emoji (e.g. from the secondary keyset) instead of
     // corrupting it into an orphaned surrogate half.
     buffer = Array.from(buffer).slice(0,-1).join('');
+    // Train the model BEFORE logging, so the streak feature it reads
+    // describes the state that produced the mistake rather than the one
+    // the mistake just created.
+    dwellNoteError();
     keyLog.push({type:'backspace', t: performance.now()});
     afterEdit();
   }
@@ -1807,6 +2678,84 @@
     var spaceDelta = spaceCount - lastSpaceCountForStats;
     if(spaceDelta > 0) sessionWordsCompleted += spaceDelta;
     lastSpaceCountForStats = spaceCount;
+    learnCompletedWords();
+  }
+  /* ============================================================
+     Personal prediction learning - the actual "more aware" upgrade:
+     rather than only ever guessing from a hand-picked table or the
+     dictionary's global frequency, this profile's own real word
+     choices get remembered (profileData.wordFreq, a word -> times-
+     used count) and word-PAIR choices too (profileData.personalBigrams,
+     "prevWord|nextWord" -> count) - so predictions gradually lean
+     toward what THIS person actually says, the way real AAC systems
+     are expected to personalize over time, on top of (not instead of)
+     the generic tables. Runs off the exact same "a word just got fully
+     sealed by a space" detection trackStatsDelta already does for the
+     word-count stat, so it fires identically no matter whether the
+     word came from typing, a suggestion, ghost text, or a favorite.
+     ============================================================ */
+  function learnCompletedWords(){
+    if(!currentProfile) return;
+    var trimmed = buffer.trim();
+    var words = trimmed.length ? trimmed.split(/\s+/) : [];
+    // The last split "word" is still being typed unless the buffer
+    // actually ends in a space - don't learn a word that isn't sealed yet.
+    var sealedCount = / $/.test(buffer) ? words.length : Math.max(0, words.length - 1);
+    for(var i=lastWordCountForLearning; i<sealedCount; i++){
+      learnWord(words[i], i > 0 ? words[i-1] : '');
+    }
+    lastWordCountForLearning = sealedCount;
+  }
+  function learnWord(word, prevWord){
+    word = (word||'').replace(/[^a-zA-Z]/g,'').toLowerCase();
+    if(!word) return;
+    profileData.wordFreq = profileData.wordFreq || {};
+    profileData.wordFreq[word] = (profileData.wordFreq[word]||0) + 1;
+    prevWord = (prevWord||'').replace(/[^a-zA-Z]/g,'').toLowerCase();
+    if(prevWord){
+      profileData.personalBigrams = profileData.personalBigrams || {};
+      var key = prevWord + '|' + word;
+      profileData.personalBigrams[key] = (profileData.personalBigrams[key]||0) + 1;
+    }
+  }
+  // Prefix-matched candidates from this profile's own word-frequency
+  // history, ranked by how often THEY personally use each one.
+  function personalFrequencyMatches(prefix){
+    if(!profileData.wordFreq) return [];
+    var entries = Object.keys(profileData.wordFreq)
+      .filter(function(w){ return w.length > prefix.length && w.indexOf(prefix) === 0; })
+      .map(function(w){ return [w, profileData.wordFreq[w]]; });
+    entries.sort(function(a,b){ return b[1]-a[1]; });
+    return entries.map(function(e){ return e[0]; });
+  }
+  // Prefix-matched candidates from this profile's own observed word-PAIR
+  // history following the given previous word - "has THIS person,
+  // specifically, continued this exact word with something matching
+  // what's typed so far, before?"
+  function personalBigramMatches(prev, prefix){
+    if(!prev || !profileData.personalBigrams) return [];
+    var pfx = prev + '|';
+    var entries = [];
+    for(var key in profileData.personalBigrams){
+      if(key.indexOf(pfx) !== 0) continue;
+      var w = key.slice(pfx.length);
+      if(w.length > prefix.length && w.indexOf(prefix) === 0) entries.push([w, profileData.personalBigrams[key]]);
+    }
+    entries.sort(function(a,b){ return b[1]-a[1]; });
+    return entries.map(function(e){ return e[0]; });
+  }
+  // Same idea with no prefix filter - this profile's single most common
+  // continuation of prev, full stop, for predicting a whole next word.
+  function topPersonalBigram(prev){
+    if(!prev || !profileData.personalBigrams) return '';
+    var pfx = prev + '|', best = '', bestCount = 0;
+    for(var key in profileData.personalBigrams){
+      if(key.indexOf(pfx) === 0 && profileData.personalBigrams[key] > bestCount){
+        bestCount = profileData.personalBigrams[key];
+        best = key.slice(pfx.length);
+      }
+    }
+    return best;
   }
 
   function afterEdit(){
@@ -1937,7 +2886,8 @@
     see: ['dog','cat','movie','doctor']
   };
   function nearestContextWord(){
-    var before = buffer.slice(0, buffer.length - currentWord().length);
+    var sentence = currentSentenceText();
+    var before = sentence.slice(0, sentence.length - currentWord().length);
     var words = before.trim().split(/[^a-zA-Z]+/).filter(Boolean);
     for(var i=words.length-1; i>=0; i--){
       var w = words[i].toLowerCase();
@@ -1945,6 +2895,11 @@
     }
     return '';
   }
+  // No context at all beats no prediction: when previousWord() is empty
+  // (the very start of the buffer, or right after a sentence just
+  // ended), these generic AAC-relevant sentence-openers beat falling
+  // straight back to the single globally most common dictionary word.
+  var SENTENCE_STARTERS = ['i','you','my','the','can','please','thank','how','what','where','when','who','why','we','they','is','are'];
   var COMMON_BIGRAMS = {
     'i':['am','need','want','have','would','think','can','like','was','feel','love','know','will','could'],
     'you':['are','can','have','need','want','know','should','could','will','would','like'],
@@ -2015,11 +2970,20 @@
         if(out.length < 6 && w.length > prefix.length && w.indexOf(prefix) === 0 && out.indexOf(w) === -1) out.push(w);
       });
     }
-    // Nearest-content-word associations first - the fix for "pet the
-    // d-" suggesting "dog" instead of "door" (see CONTEXT_ASSOCIATIONS
-    // above for why the immediately-previous word alone can't do this).
+    var prev = previousWord();
+    // Layered most-specific-and-confident first: this profile's own
+    // observed word-pair history beats a generic guess when it exists
+    // (real personal behavior outranks a curated table); then the
+    // nearest-content-word associations (the fix for "pet the d-"
+    // suggesting "dog" instead of "door" - see CONTEXT_ASSOCIATIONS for
+    // why the immediately-previous word alone can't do that); then the
+    // generic bigram table; then this profile's own overall word-
+    // frequency (words THEY tend to use, regardless of what precedes
+    // them); dictionary frequency is always the last, most generic resort.
+    addMatches(personalBigramMatches(prev, prefix));
     addMatches(CONTEXT_ASSOCIATIONS[nearestContextWord()]);
-    addMatches(COMMON_BIGRAMS[previousWord()]);
+    addMatches(COMMON_BIGRAMS[prev]);
+    addMatches(personalFrequencyMatches(prefix));
     for(var i=0; i<FULL_DICTIONARY.length && out.length<6; i++){
       if(FULL_DICTIONARY[i].length > prefix.length && FULL_DICTIONARY[i].slice(0,prefix.length) === prefix && out.indexOf(FULL_DICTIONARY[i]) === -1) out.push(FULL_DICTIONARY[i]);
     }
@@ -2287,10 +3251,15 @@
       var suggestions = getWordSuggestions(word);
       return suggestions.length ? suggestions[0].slice(word.length) : '';
     }
+    var prev = previousWord();
+    // This profile's own most common continuation of prev, if they've
+    // actually used this pair before - real personal history beats a
+    // generic curated guess.
+    var personalNext = topPersonalBigram(prev);
+    if(personalNext) return personalNext;
     var contextMatches = CONTEXT_ASSOCIATIONS[nearestContextWord()];
     if(contextMatches && contextMatches.length) return contextMatches[0];
-    var prev = previousWord();
-    if(!prev) return '';
+    if(!prev) return SENTENCE_STARTERS[0]; // brand new sentence - a real opener beats the single most common word in English
     var nexts = COMMON_BIGRAMS[prev];
     if(nexts && nexts.length) return nexts[0];
     return FULL_DICTIONARY[0] || '';
@@ -2338,20 +3307,100 @@
     el.wpm.textContent = wpm.toFixed(1);
   }
 
+  /* The prediction is shown by making the likely KEYS bigger and the
+     rest smaller. Colour is left free for what it was already carrying:
+     hover, dwell progress, selection.
+
+     Every key gets its own width, and each row divides its width exactly,
+     so the board stays completely filled with no gaps. Crucially a key's
+     width depends only on ITS OWN letter: a letter nothing can continue
+     with collapses even if the key beside it is the likeliest on the
+     board.
+
+     At the start of a word every track is even. That is deliberate: with
+     nothing typed there is no evidence about this particular word yet,
+     only the background fact that English words tend to start with T,
+     and reshaping the whole board around that would mean the keyboard
+     never has a settled resting state to come back to.
+
+     The whole prediction still runs in "hidden" display mode. It feeds
+     the word suggestions and the dwell model's `predicted` feature
+     either way; display only decides whether the person sees it. */
+  var PRED_W_TOP = 1.00;    // the single most likely letter: the widest track it can get
+  var PRED_W_BASE = 0.22;   // floor for the rest of the shortlist
+  var PRED_W_SPAN = 0.52;   // how much of the rest of the range confidence can earn
   function applyPredictions(){
     var keys = el.keyboard.querySelectorAll('.key');
-    keys.forEach(function(k){ k.style.background=''; k.style.boxShadow=''; });
-    if(!settings.predictionOn) return;
-    var preds = predictNextLetters(currentWord(), buffer) || [];
-    preds.forEach(function(p){
-      var alpha = Math.min(0.85, Math.max(0, 0.12 + 0.62 * p.confidence * settings.highlightStrength));
-      keys.forEach(function(k){
-        if(k.dataset.ch.toUpperCase() === String(p.letter).toUpperCase()){
-          k.style.background = 'rgba(var(--focus-rgb),' + alpha.toFixed(2) + ')';
-          k.style.boxShadow = '0 0 0 2px rgba(var(--focus-rgb),' + (alpha*0.6).toFixed(2) + ')';
-        }
-      });
+    keys.forEach(function(k){
+      // Clear the old highlight styling too, so a profile saved before
+      // this change does not leave a coloured key behind.
+      k.style.background = ''; k.style.boxShadow = '';
+      k.classList.remove('predicted');
+      delete k.dataset.pred;
     });
+    var word = currentWord();
+    if(!settings.predictionOn || !word){ applyKeyWidths(null); return; }
+
+    var preds = predictNextLetters(word, buffer) || [];
+    if(!preds.length){ applyKeyWidths(null); return; }
+
+    // Confidence and rank by letter, so each key can be looked up once.
+    var conf = {}, rank = {};
+    for(var i=0; i<preds.length; i++){
+      var L = String(preds[i].letter).toUpperCase();
+      conf[L] = Math.max(0, Math.min(1, preds[i].confidence));
+      rank[L] = i;
+    }
+    // The dataset marks go on regardless of display mode - the dwell
+    // model reads them, and it should not behave differently just
+    // because the person chose not to watch the prediction happen.
+    keys.forEach(function(k){
+      var c = conf[String(k.dataset.ch).toUpperCase()];
+      if(c === undefined) return;
+      k.classList.add('predicted');
+      k.dataset.pred = c.toFixed(3);
+    });
+    // No early return for hidden mode any more: the weights go through
+    // either way, and applyKeyWidths decides what to draw.
+
+    /* A weight per key, 0 to 1, which the track sizer turns into widths:
+
+         - the single most likely letter gets the full weight. This is by
+           RANK, not by margin, and deliberately so: the best guess should
+           be the easiest thing on the board to hit whether it won by a
+           mile or by a nose. On a gaze keyboard the biggest target is the
+           cheapest to select, so that cheapness belongs on the best guess.
+         - the rest of the shortlist spreads by how much of the remaining
+           probability each holds, square-rooted because confidence is
+           badly skewed under linear word frequencies - after "th", E
+           holds 99% and the others split the last 1%, and without the
+           curve they would all collapse to one size.
+         - a letter no surviving word can produce gets zero. These are not
+           close calls: nothing in 234,450 words continues that way.
+
+       `commit` scales the whole thing by how sure the top prediction is,
+       with a floor, so an ambiguous prefix flattens the board instead of
+       shouting - but a 45%-confident winner is still real information and
+       still shows. The slider scales it again on top. */
+    var strength = settings.highlightStrength;
+    var commit = Math.min(1, 0.5 + (preds[0].confidence || 0) * 0.75);
+    var weights = [];
+    keys.forEach(function(k){
+      var L = String(k.dataset.ch).toUpperCase();
+      var c = conf[L], w;
+      if(c === undefined){
+        // Not in the list at all: no word continues this way. Left at
+        // exactly 0 so keyShare() can tell it apart from "possible but
+        // very unlikely", which must not collapse the same way.
+        w = 0;
+      }else if(rank[L] === 0){
+        w = PRED_W_TOP;
+      }else{
+        w = PRED_W_BASE + PRED_W_SPAN * Math.sqrt(c);
+      }
+      weights.push({ ch: k.dataset.ch, w: w === 0 ? 0 : Math.max(0.01, Math.min(1, w * commit * strength)) });
+    });
+    applyKeyWidths(weights);
   }
 
   function adaptiveAdjust(){
@@ -2362,29 +3411,180 @@
   }
 
   /* ============================================================
-     Adaptive dwell time — ported directly from adaptive_experiment.py
-     / adaptive_experiment.html. Blends how much of the physically
-     achievable typing speed (given the CURRENT dwell time PLUS the
-     unavoidable time spent moving gaze between targets) someone is
-     using against their backspace rate into one 0-1 performance score,
-     then nudges dwell time toward whatever that score says is ideal —
-     never by more than maxStep per tick, so it never jumps.
-     Runs on its own 10-second timer (not per-keystroke) using a rolling
-     10-second window of keyLog. dwellTime is stored in milliseconds
-     everywhere else in this file, so it's converted to/from seconds
-     right at this boundary since that's the unit the formula was built
-     and tested in.
+     ADAPTIVE DWELL  —  a learned error model, not a formula
+
+     The question "how long should someone have to hold their gaze on a
+     key?" has no fixed answer. Too short and the board fires on keys
+     they were only glancing past; too long and every single letter
+     costs them time they did not need to spend. The right answer
+     depends on the person, the tracker, the key, and how tired they
+     are, and it moves while they type.
+
+     So this does not guess a number. It states the real objective,
+     learns the one unknown quantity in it, and then solves for the
+     dwell time that minimises it.
+
+     THE OBJECTIVE. What matters is not errors and not speed on their
+     own, but the time it takes to get one CORRECT character in. At
+     dwell d, with travel time T between keys and error probability p,
+     a selection is a Bernoulli trial repeated until it succeeds, so the
+     expected number of FAILURES before that is p/(1-p):
+
+         E[time per correct char] = (d + T)              the attempt
+            + p/(1-p) x ( N                              noticing it
+                        + (d + T)                        the backspace
+                        + (d + T) )                      doing it again
+
+     That ratio matters more than it looks. At p = 0.1 it is 0.11, so
+     errors are a rounding error; at p = 0.5 it is 1.0, and at p = 0.64
+     it is 1.8 - a dwell that fires wrongly two times in three costs
+     nearly three attempts per character delivered. Charging for only
+     one retry, as an earlier version of this did, made short dwell
+     times look almost free and pinned the optimiser to its own floor.
+
+     Short d makes the first term small and p large; long d does the
+     reverse. There is a genuine minimum in between, and where it sits
+     depends entirely on p. That is the quantity worth learning.
+
+     THE MODEL. p is estimated by logistic regression over nine
+     features, trained by online gradient descent on every single
+     selection. The label comes free: a selection the person
+     immediately backspaces was a mistake, and one they type straight
+     past was not.
+
+     FOUR LAYERS sit on top of that:
+       - per-key offsets, shrunk toward zero by a Beta prior, so a key
+         that genuinely gets mis-hit earns more time without one unlucky
+         mistake moving it
+       - deliberate exploration, because a model only ever shown data
+         at its own current dwell can never learn the shape of p(d)
+       - a fast reflex that reacts to an error streak now rather than
+         waiting for the slow evidence to accumulate
+       - rate limiting, so nothing ever jumps under the person's gaze
+
+     The weights persist with the profile, so the model is genuinely
+     trained: it arrives knowing less about you than it does after a
+     week. Everything it has learned is on show in Settings > Stats.
      ============================================================ */
-  function adaptiveAlgorithm(backspaceRate, avgLettersPer10s, dwellTime, travelTime, minDwell, maxDwell, maxStep){
-    minDwell = minDwell || 0.35;
-    maxDwell = maxDwell || 1.4;
-    maxStep = maxStep || 0.06;
-    var maxAchievable = 10 / (dwellTime + travelTime);
-    var utilization = Math.min(1, avgLettersPer10s / maxAchievable);
-    var performanceScore = Math.max(0, Math.min(1, utilization - backspaceRate));
-    var idealDwell = maxDwell - performanceScore * (maxDwell - minDwell);
-    var step = Math.max(-maxStep, Math.min(maxStep, idealDwell - dwellTime));
-    return dwellTime + step;
+
+  var DWELL_MIN = 320, DWELL_MAX = 1400;
+  var DWELL_NOTICE_MS = 240;        // how long a wrong letter sits there before the person reacts
+  var DWELL_STEP_CAP = 45;          // most the base dwell may move per selection
+  var DWELL_FEATURES = ['bias','dwell','gaze','stability','eccentricity','smallKey','fatigue','streak','predicted'];
+
+  /* The starting weights are an informed prior, not zeros. Every sign
+     here is a physical claim that is true before any data arrives -
+     longer dwell causes fewer misfires, a jittery estimate causes more,
+     a key in the corner is harder to hold than one in the middle. The
+     model starts useful on the first keystroke and refines from there,
+     instead of spending a hundred selections rediscovering that holding
+     still longer helps. */
+  /* Fitted, not guessed: these two are chosen so that a typical
+     gaze selection sits near 10% error at 700ms and near 45% at the
+     320ms floor. That is roughly what dwell-typing studies report, and
+     it is what puts the solved optimum in the 450-750ms range real
+     systems use rather than against a boundary. */
+  var DWELL_PRIOR = {
+    bias:        -3.53,   // ~10% error rate for a typical gaze selection at 700ms
+    dwell:       -2.10,   // longer dwell -> fewer errors (sign is enforced below)
+    gaze:         0.85,   // a webcam estimate misfires more than a mouse
+    stability:    1.10,   // gaze wandering across the key while dwelling
+    eccentricity: 0.55,   // keys at the edges are harder to hold
+    smallKey:     0.45,   // small keys are harder to hold
+    fatigue:      0.35,   // accuracy drifts over a long session
+    streak:       0.90,   // recent mistakes predict the next one
+    predicted:   -0.30    // a key the predictor expected is probably intended
+  };
+
+  var dwellModel = {
+    w: Object.assign({}, DWELL_PRIOR),
+    n: 0,                 // selections trained on
+    keys: {},             // ch -> {e:errors, t:trials}
+    globalErr: 0.10,      // smoothed overall error rate
+    explored: 0           // how many selections were deliberate experiments
+  };
+  var dwellPenalty = 0;           // reflex layer, in ms; decays on every clean selection
+  var dwellPending = null;        // the selection waiting to find out if it was a mistake
+  var dwellLastCurve = null;      // kept for the stats panel
+  var dwellExploreOffset = 0;     // this selection's experiment, if any
+  var dwellSaveCounter = 0;
+
+  function dwellSigmoid(z){ return 1 / (1 + Math.exp(-z)); }
+
+  /* One selection's circumstances, as numbers the model can use. Each is
+     scaled to roughly 0..1 (or -1..1 for dwell) so no single feature
+     dominates the gradient just by having bigger units than the rest. */
+  function dwellFeatures(dwellMs, ctx){
+    return {
+      bias: 1,
+      dwell: (dwellMs - 700) / 400,
+      gaze: ctx.gaze ? 1 : 0,
+      stability: ctx.stability || 0,
+      eccentricity: ctx.ecc || 0,
+      smallKey: ctx.small || 0,
+      fatigue: ctx.fatigue || 0,
+      streak: ctx.streak || 0,
+      predicted: ctx.predicted || 0
+    };
+  }
+
+  function dwellPredictError(dwellMs, ctx){
+    var f = dwellFeatures(dwellMs, ctx), z = 0;
+    for(var i=0; i<DWELL_FEATURES.length; i++){
+      var k = DWELL_FEATURES[i];
+      z += dwellModel.w[k] * f[k];
+    }
+    return dwellSigmoid(z);
+  }
+
+  /* One step of online gradient descent on the log loss, with L2 decay.
+     The learning rate falls as evidence accumulates: the first twenty
+     selections should move the model a long way, the thousandth should
+     barely nudge it. */
+  function dwellTrain(sample, wasError){
+    var f = dwellFeatures(sample.dwellMs, sample);
+    var p = dwellPredictError(sample.dwellMs, sample);
+    var gradient = p - (wasError ? 1 : 0);
+    var lr = 0.09 / (1 + dwellModel.n / 120);
+    for(var i=0; i<DWELL_FEATURES.length; i++){
+      var k = DWELL_FEATURES[i];
+      dwellModel.w[k] -= lr * (gradient * f[k] + 0.0012 * dwellModel.w[k]);
+    }
+    /* A monotonicity constraint, and the one place the model is not
+       allowed to learn freely: more time to hold a key cannot make a
+       misfire MORE likely. Noisy labels can briefly suggest otherwise,
+       and a positive weight here would send the optimiser to the floor
+       and keep it there. */
+    dwellModel.w.dwell = Math.min(-0.15, dwellModel.w.dwell);
+
+    dwellModel.n++;
+    dwellModel.globalErr += ((wasError ? 1 : 0) - dwellModel.globalErr) * 0.05;
+    if(sample.ch){
+      var rec = dwellModel.keys[sample.ch] || (dwellModel.keys[sample.ch] = {e:0, t:0});
+      rec.t++;
+      if(wasError) rec.e++;
+    }
+    // Reflex layer: react to a mistake immediately, relax on every clean
+    // selection. Capped and self-decaying, so it can never fight the
+    // model for longer than a few keystrokes.
+    if(wasError) dwellPenalty = Math.min(180, dwellPenalty + 70);
+    else dwellPenalty *= 0.82;
+
+    if(++dwellSaveCounter >= 10){ dwellSaveCounter = 0; persistDwellModel(); }
+  }
+
+  /* Per-key time, as an offset from the base. The Beta(1,12) prior is
+     what makes this safe: before any evidence a key is assumed to behave
+     like an average one, a single mistake barely moves it, and only a
+     key that has been mis-hit repeatedly across many attempts earns
+     real extra time. The confidence term shrinks early offsets further. */
+  function dwellKeyOffset(ch){
+    var rec = ch && dwellModel.keys[ch];
+    if(!rec || rec.t < 3) return 0;
+    var rate = (rec.e + 1) / (rec.t + 13);
+    var lift = rate - dwellModel.globalErr;
+    var confidence = rec.t / (rec.t + 12);
+    return Math.max(-120, Math.min(220, lift * 1400 * confidence));
   }
 
   /* Real travel-time estimate from your own calibration data (median time to
@@ -2402,26 +3602,206 @@
     }catch(e){ return 0.3; }
   }
 
-  function runAdaptiveTick(){
-    if(!settings.adaptive) return;
-    var now = performance.now();
-    var window = keyLog.filter(function(k){ return now - k.t <= 10000; });
-    var total = window.length;
-    if(total === 0) return; // no activity - probably away, don't move dwell time on empty data
-    var backspaces = window.filter(function(k){ return k.type === 'backspace'; }).length;
-    var backspaceRate = backspaces/total;
-    var avgLettersPer10s = total - backspaces;
-    var travelTime = getTravelTimeSeconds();
-
-    var dwellSeconds = adaptiveAlgorithm(backspaceRate, avgLettersPer10s, settings.dwellTime/1000, travelTime);
-    settings.dwellTime = Math.min(1400, Math.max(350, Math.round(dwellSeconds*1000)));
-    document.documentElement.style.setProperty('--dwell-ms', settings.dwellTime + 'ms');
-    el.dwellReadout.textContent = settings.dwellTime;
-    el.dwellSlider.value = settings.dwellTime;
-    el.dwellValue.textContent = settings.dwellTime;
-    saveSettings();
+  /* Sweep the whole usable dwell range and cost each candidate against
+     the objective at the top of this block. This is the actual decision:
+     everything else only exists to make p(d) worth trusting. */
+  function dwellSolve(ctx){
+    var travel = getTravelTimeSeconds() * 1000;
+    var best = DWELL_MIN, bestCost = Infinity, curve = [];
+    for(var d = DWELL_MIN; d <= DWELL_MAX; d += 20){
+      var p = dwellPredictError(d, ctx);
+      var attempt = d + travel;
+      // Expected failures before one success, from the geometric
+      // distribution. Clamped because p -> 1 sends the ratio to
+      // infinity, and a dwell that always misfires is merely terrible,
+      // not infinitely so.
+      var failures = Math.min(12, p / Math.max(0.02, 1 - p));
+      var cost = attempt + failures * (DWELL_NOTICE_MS + attempt + attempt);
+      curve.push({ d:d, p:p, cost:cost });
+      if(cost < bestCost){ bestCost = cost; best = d; }
+    }
+    dwellLastCurve = { curve:curve, best:best, bestCost:bestCost, travel:travel };
+    return best;
   }
-  setInterval(runAdaptiveTick, 10000);
+
+  /* Recent error density over the last ten selections, which is both a
+     model feature and the thing the reflex layer reacts to. */
+  function dwellRecentStreak(){
+    var recent = keyLog.slice(-10);
+    if(!recent.length) return 0;
+    var errs = recent.filter(function(k){ return k.type === 'backspace'; }).length;
+    return Math.min(1, errs / Math.max(3, recent.length));
+  }
+
+  function dwellContext(node, ch){
+    var ecc = 0, small = 0;
+    if(node && el.keyboard && el.keyboard.contains(node)){
+      var bw = el.keyboard.offsetWidth || 1, bh = el.keyboard.offsetHeight || 1;
+      var dx = (node.offsetLeft + node.offsetWidth/2) / bw - 0.5;
+      var dy = (node.offsetTop + node.offsetHeight/2) / bh - 0.5;
+      ecc = Math.min(1, Math.hypot(dx, dy) / 0.62);
+      // Biggest key on the board is the reference; everything else is
+      // "smaller than the easiest target available".
+      small = Math.max(0, Math.min(1, 1 - (node.offsetWidth * node.offsetHeight) / (cellAreaReference() || 1)));
+    }
+    return {
+      ch: ch,
+      gaze: blobIsDrivingKeys(),
+      stability: node && node._gazeWander ? Math.min(1, node._gazeWander) : 0,
+      ecc: ecc,
+      small: small,
+      fatigue: Math.min(1, (performance.now() - sessionStart) / (20 * 60 * 1000)),
+      streak: dwellRecentStreak(),
+      // How strongly the predictor expected this key, 0..1 - a key it
+      // was confident about is far more likely to be the intended one.
+      predicted: (node && node.dataset && node.dataset.pred) ? Number(node.dataset.pred) : 0
+    };
+  }
+  // The largest key currently on the board, cached per render so the
+  // "smallKey" feature is measured against a real reference rather than
+  // a constant that the size slider would invalidate.
+  var cellAreaRef = 0;
+  function cellAreaReference(){
+    if(cellAreaRef) return cellAreaRef;
+    var keys = el.keyboard ? el.keyboard.children : [];
+    for(var i=0; i<keys.length; i++){
+      cellAreaRef = Math.max(cellAreaRef, keys[i].offsetWidth * keys[i].offsetHeight);
+    }
+    return cellAreaRef;
+  }
+
+  /* Exploration. A model only ever shown selections at its own chosen
+     dwell learns nothing about what would happen at any other dwell, so
+     it can never discover that it is sitting in the wrong place. Every
+     so often the board deliberately runs the next selection a little
+     fast or a little slow and trains on the result. The rate decays as
+     evidence accumulates: eager early, almost never once it knows you. */
+  function dwellExploreRate(){
+    return Math.max(0.03, 0.30 / (1 + dwellModel.n / 40));
+  }
+  function dwellNextExperiment(){
+    if(!settings.adaptive) return 0;
+    if(Math.random() > dwellExploreRate()) return 0;
+    dwellModel.explored++;
+    return (Math.random() < 0.5 ? -1 : 1) * (60 + Math.random() * 90);
+  }
+
+  /* What this particular key should take, right now: the solved base,
+     plus what this key has earned, plus the reflex, plus any experiment
+     running on this selection. */
+  function dwellForNode(node){
+    if(!settings.adaptive) return settings.dwellTime;
+    var ch = node && node.dataset ? node.dataset.ch : null;
+    var ms = settings.dwellTime + dwellKeyOffset(ch) + dwellPenalty + dwellExploreOffset;
+    return Math.round(Math.max(DWELL_MIN, Math.min(DWELL_MAX, ms)));
+  }
+
+  /* Called the moment a dwell begins. Picks this selection's dwell, arms
+     the next experiment, and matches the ring animation to the time this
+     key actually gets - the ring is the person's only read on how long
+     they have left, so it must not show the global number when this key
+     is running on a different one. */
+  function dwellArm(node){
+    dwellExploreOffset = dwellNextExperiment();
+    var ms = dwellForNode(node);
+    if(node && node.style) node.style.setProperty('--dwell-ms', ms + 'ms');
+    return ms;
+  }
+
+  /* A selection just happened. The one before it is now known to have
+     survived, so it can be trained as correct. */
+  function isBackspaceNode(node){
+    return !!(node && node.dataset && node.dataset.action === 'backspace');
+  }
+  function dwellNoteSelection(node, ch, dwellMs){
+    // Selecting Backspace is not a new selection to be judged later - it
+    // IS the verdict on the previous one, which handleBackspace() is about
+    // to deliver. Treating it as a selection would first train the
+    // mistaken letter as correct, then label the backspace itself as the
+    // error: exactly backwards, and for gaze users, whose only way to
+    // backspace is by looking at it, every single time.
+    if(isBackspaceNode(node)) return;
+    if(dwellPending){
+      dwellTrain(dwellPending, false);
+      dwellPending = null;
+      // The same verdict teaches the eye tracker: a selection that stood
+      // means the person really was looking at that key.
+      if(gbActive) GazeTracker.confirmSelection();
+    }
+    var ctx = dwellContext(node, ch);
+    ctx.dwellMs = dwellMs;
+    dwellPending = ctx;
+    if(node) node._gazeWander = 0;
+    if(gbActive && node && node.getBoundingClientRect) GazeTracker.noteSelection(node.getBoundingClientRect(), dwellMs);
+    dwellRecompute();
+  }
+  /* A backspace. Whatever was selected immediately before it is the
+     thing being taken back, which is the error label - free, honest, and
+     exactly the signal the model needs. */
+  function dwellNoteError(){
+    if(gbActive) GazeTracker.rejectSelection();   // a taken-back key teaches the tracker nothing
+    if(!dwellPending) return;
+    dwellTrain(dwellPending, true);
+    dwellPending = null;
+    dwellRecompute();
+  }
+
+  /* Re-solve and move the base dwell toward the answer, never by more
+     than DWELL_STEP_CAP at once. The cap is what keeps the board from
+     visibly lurching when one surprising selection shifts the model. */
+  function dwellRecompute(){
+    if(!settings.adaptive) return;
+    var target = dwellSolve(dwellContext(null, null));
+    var cur = settings.dwellTime;
+    var next = cur + Math.max(-DWELL_STEP_CAP, Math.min(DWELL_STEP_CAP, target - cur));
+    settings.dwellTime = Math.round(Math.max(DWELL_MIN, Math.min(DWELL_MAX, next)));
+    document.documentElement.style.setProperty('--dwell-ms', settings.dwellTime + 'ms');
+    if(el.dwellReadout) el.dwellReadout.textContent = settings.dwellTime;
+    if(el.dwellSlider) el.dwellSlider.value = settings.dwellTime;
+    if(el.dwellValue) el.dwellValue.textContent = settings.dwellTime;
+  }
+
+  /* The model is the person's, not the device's, so it travels with the
+     profile. Weights are stored plainly rather than as one blob, so an
+     older save missing a feature falls back to that feature's prior
+     instead of breaking the whole model. */
+  function persistDwellModel(){
+    if(!currentProfile) return;
+    profileData.dwellModel = {
+      w: Object.assign({}, dwellModel.w),
+      n: dwellModel.n,
+      keys: dwellModel.keys,
+      globalErr: dwellModel.globalErr,
+      explored: dwellModel.explored
+    };
+    persistProfileData();
+  }
+  function restoreDwellModel(){
+    var saved = profileData && profileData.dwellModel;
+    dwellModel.w = Object.assign({}, DWELL_PRIOR);
+    dwellModel.n = 0; dwellModel.keys = {}; dwellModel.globalErr = 0.10; dwellModel.explored = 0;
+    dwellPenalty = 0; dwellPending = null;
+    if(!saved) return;
+    if(saved.w){
+      for(var i=0; i<DWELL_FEATURES.length; i++){
+        var k = DWELL_FEATURES[i];
+        if(typeof saved.w[k] === 'number' && isFinite(saved.w[k])) dwellModel.w[k] = saved.w[k];
+      }
+      dwellModel.w.dwell = Math.min(-0.15, dwellModel.w.dwell);
+    }
+    if(typeof saved.n === 'number') dwellModel.n = saved.n;
+    if(typeof saved.globalErr === 'number') dwellModel.globalErr = saved.globalErr;
+    if(typeof saved.explored === 'number') dwellModel.explored = saved.explored;
+    // Frozen when it comes back out of the cloud store, so it has to be
+    // copied before anything increments a tally on it.
+    if(saved.keys){
+      dwellModel.keys = {};
+      Object.keys(saved.keys).forEach(function(ch){
+        var r = saved.keys[ch];
+        if(r && typeof r.t === 'number') dwellModel.keys[ch] = { e: r.e|0, t: r.t|0 };
+      });
+    }
+  }
 
   /* ============================================================
      Settings panel wiring
@@ -2526,6 +3906,8 @@
     syncSwitch(el.gazeDotSwitch, settings.showGazeDot);
     el.gazeDotValue.textContent = settings.showGazeDot ? 'on' : 'off';
     if(settings.gazeIndicator !== 'simulate') el.gazeDot.hidden = !settings.showGazeDot;
+    syncReticleCursor();
+    applyGazeZoom();
     syncSwitch(el.autoSpacebarSwitch, settings.autoSpacebarEnabled);
     el.autoSpacebarValue.textContent = settings.autoSpacebarEnabled ? 'on' : 'off';
     el.autoSpacebarDelaySlider.value = settings.autoSpacebarDelay;
@@ -2549,6 +3931,15 @@
     applyAccentPreset();
     applyContrastMode();
     applyConfidenceColor();
+    restoreDwellModel();
+    document.querySelectorAll('input[name="boardShape"]').forEach(function(r){
+      r.checked = (r.value === settings.boardShape);
+    });
+    document.querySelectorAll('input[name="predictionDisplay"]').forEach(function(r){
+      r.checked = (r.value === settings.predictionDisplay);
+    });
+    applyRails();
+    applyPolish();
     applyPanelPlacement();
     applyDevAccess();
     applyGazeIndicator();
@@ -2619,9 +4010,15 @@
     syncSwitch(el.gazeDotSwitch, settings.showGazeDot);
     el.gazeDotValue.textContent = settings.showGazeDot ? 'on' : 'off';
     if(settings.gazeIndicator !== 'simulate') el.gazeDot.hidden = !settings.showGazeDot;
+    syncReticleCursor();
     saveSettings();
   }
   el.gazeDotSwitch.addEventListener('click', toggleGazeDot);
+  el.gazeZoomSwitch.addEventListener('click', function(){
+    settings.gazeZoom = !settings.gazeZoom;
+    applyGazeZoom();
+    saveSettings();
+  });
 
   /* ============================================================
      Dev tool: eye-tracker simulation. Replaces the tidy gaze dot with
@@ -2719,14 +4116,45 @@
     blobDwellStart = null;
   }
   function updateBlobKeyHover(x, y){
+    var nowT = performance.now(), sinceLastT = nowT - (blobLastHoverT || nowT);
+    blobLastHoverT = nowT;
+    // While any eye-tracker overlay is up - calibrating, tuning, measuring -
+    // the gaze is busy with test dots, and must not dwell-select whatever
+    // key happens to sit behind one of them.
+    if(window.GazeTracker && GazeTracker.isCalibrating()){ clearGazeHover(); return; }
+    // No fresh gaze for a while - the face left the camera, the eyes are
+    // shut, the tracker hiccuped. A frozen last position must not go on
+    // dwelling on whatever key it froze over. (Ordinary blinks are shorter
+    // than this, so they never interrupt a dwell.)
+    if(gbGazeStale()){ clearGazeHover(); return; }
+    // Between gaze samples - a blink, a few dropped frames - the dwell
+    // clock holds instead of running on a frozen point, so a dwell only
+    // ever counts time actually spent looking.
+    if(gbActive && blobDwellStart !== null && nowT - gbLastGazeT > GB_GAP_MS) blobDwellStart += sinceLastT;
     pruneStaleGazeTargets();
     var target = null;
+    // Non-null only while a magnification is actually running: the
+    // rectangle the enlarged board is being clipped to.
+    var clip = gazeZoomClipRect();
     for(var i=0; i<gazeDwellRegistry.length; i++){
       var entry = gazeDwellRegistry[i];
-      var r = entry.node.getBoundingClientRect();
-      if(x >= r.left && x <= r.right && y >= r.top && y <= r.bottom){ target = entry; break; }
+      var r = gazeTargetRect(entry.node);
+      if(x >= r.left && x <= r.right && y >= r.top && y <= r.bottom){
+        // A key the zoom has pushed outside the clip is not painted
+        // there, so it must not be selectable there either.
+        if(clip && el.keyboard && el.keyboard.contains(entry.node) &&
+           !(x >= clip.left && x <= clip.right && y >= clip.top && y <= clip.bottom)) continue;
+        target = entry; break;
+      }
     }
     if(blobCooldownEntry && target !== blobCooldownEntry) blobCooldownEntry = null;
+    blobLastX = x; blobLastY = y;
+    // After ANY selection the eyes must actually move before anything can
+    // dwell-select again. The board re-sizes its keys for the next letter,
+    // so a different key can slide under a gaze that has not moved at all
+    // - and a steady tracker would then select it just for being there.
+    var movedOn = !!blobRefractory && Math.hypot(x - blobRefractory.x, y - blobRefractory.y) > BLOB_REFRACTORY_PX;
+    if(movedOn) blobRefractory = null;
     if(target !== blobHoverEntry){
       clearGazeHover();
       blobHoverEntry = target;
@@ -2734,46 +4162,84 @@
       // gaze, but only in typing mode - blink mode (or a not-dwell-
       // eligible target like a suggestion) just idles here, visibly
       // hovered, waiting for the global gaze-click handler below
-      // instead. A target still on cooldown gets the same idle
-      // treatment: visibly hovered, but never re-arms into "dwelling".
-      if(target && target !== blobCooldownEntry && target.dwellEligible && settings.typingMode && !settings.blinkMode){
+      // instead. A target still on cooldown, or reached before the eyes
+      // have moved since the last selection, gets the same idle
+      // treatment: visibly hovered, not "dwelling".
+      if(target && blobCanArm(target)){
         target.node.classList.add('hover', 'dwelling');
         blobDwellStart = performance.now();
+        blobDwellMs = dwellArm(target.node);
       }else if(target){
         target.node.classList.add('hover');
       }
+    }else if(movedOn && target && blobDwellStart === null && blobCanArm(target)){
+      // Same target as before, but the eyes have now moved since the last
+      // selection - so a key that slid in under them can start its dwell.
+      // (The key just selected stays on cooldown until they leave it.)
+      target.node.classList.add('dwelling');
+      blobDwellStart = performance.now();
+      blobDwellMs = dwellArm(target.node);
     }
-    if(blobHoverEntry && blobDwellStart !== null && performance.now() - blobDwellStart >= settings.dwellTime){
+    // How far the estimate wandered off this key while holding it, as a
+    // fraction of the key's own radius. This is the "stability" feature,
+    // and it is the one the mouse can never produce - which is why the
+    // model also knows whether it is being driven by gaze at all.
+    if(blobHoverEntry && blobDwellStart !== null){
+      var hr = blobHoverEntry.node.getBoundingClientRect();
+      var radius = Math.max(12, Math.min(hr.width, hr.height) / 2);
+      var off = Math.hypot(x - (hr.left + hr.width/2), y - (hr.top + hr.height/2)) / radius;
+      blobHoverEntry.node._gazeWander = Math.max(blobHoverEntry.node._gazeWander || 0, off);
+    }
+    if(blobHoverEntry && blobDwellStart !== null && performance.now() - blobDwellStart >= blobDwellMs){
       var committed = blobHoverEntry;
       clearGazeHover();
       blobCooldownEntry = committed;
+      blobRefractory = { x: x, y: y };
       flashSelected(committed.node);
+      dwellNoteSelection(committed.node, committed.node.dataset ? committed.node.dataset.ch : null, blobDwellMs);
       committed.onCommit();
     }
   }
-  // The "blink" for gaze-driven selection: since WebGazer only predicts
-  // WHERE you're looking, not a real eye-blink, an actual click stands
-  // in for it exactly like it already does for suggestions/favorites -
-  // but the click can land anywhere (a real mouse click, or a switch
-  // wired to send one), because with gaze doing the pointing, the
-  // click's own on-screen position is meaningless. It commits whatever
-  // is currently gaze-hovered, for anything that doesn't already
+  function blobCanArm(target){
+    return target !== blobCooldownEntry && !blobRefractory && target.dwellEligible && settings.typingMode && !settings.blinkMode;
+  }
+  // The "blink" for gaze-driven selection. With the Gaze Board tracker it
+  // is a real one: a deliberate long blink commits whatever is
+  // gaze-hovered. WebGazer only predicts WHERE you're looking, so there
+  // an actual click stands in for it - and the click can land anywhere
+  // (a real mouse click, or a switch wired to send one), because with
+  // gaze doing the pointing, the click's own on-screen position is
+  // meaningless. Either way it commits only what doesn't already
   // auto-commit via dwell (every not-dwell-eligible target, or any
-  // target at all while blink mode is on).
-  document.addEventListener('click', function(e){
-    if(!blobIsDrivingKeys() || !blobHoverEntry) return;
-    if(blobHoverEntry.dwellEligible && !settings.blinkMode) return; // that one auto-commits via dwell instead
-    // A click actually meant for the settings panel, the calibration
-    // overlay or the auth gate (mouse-driven meta-navigation, not the
-    // gaze-typing surface) shouldn't also fire a gaze commit just
-    // because gaze happens to be resting on a keyboard key at that
-    // instant.
-    if(e.target.closest('.settings-panel, .gaze-calib-overlay, .auth-gate')) return;
+  // target at all while blink mode is on). lookedAtT is when the person
+  // was last really looking at the target - just before a blink began -
+  // or empty for a click, which means "now".
+  function commitGazeHover(lookedAtT){
+    if(!blobIsDrivingKeys() || !blobHoverEntry) return false;
+    if(blobHoverEntry.dwellEligible && !settings.blinkMode) return false; // that one auto-commits via dwell instead
     var committed = blobHoverEntry;
     clearGazeHover();
     blobCooldownEntry = committed;
+    blobRefractory = blobLastX === null ? null : { x: blobLastX, y: blobLastY };
     flashSelected(committed.node);
+    // Blink mode has no dwell selections to learn from, so a committed
+    // key teaches the eye tracker here instead - judged the same way:
+    // kept means it was right, backspaced means it was not.
+    if(gbActive && committed.dwellEligible && !isBackspaceNode(committed.node)){
+      GazeTracker.confirmSelection();
+      GazeTracker.noteSelection(committed.node.getBoundingClientRect(), 500, lookedAtT || performance.now());
+    }
     committed.onCommit();
+    return true;
+  }
+  document.addEventListener('click', function(e){
+    // A click actually meant for the top bar, the settings panel, a
+    // calibration overlay or the auth gate (mouse-driven meta-navigation,
+    // not the gaze-typing surface) shouldn't also fire a gaze commit just
+    // because gaze happens to be resting on a keyboard key at that
+    // instant.
+    if(e.target.closest('.topbar, .settings-panel, .gaze-calib-overlay, .auth-gate, .gbt-ov, .gbt-stage, .gbt-pv')) return;
+    commitGazeHover();
   });
   /* Both ends grounded in published webcam-gaze-tracking studies (see
      the Webcam quality setting's own hint text for citations): ~100px
@@ -2787,6 +4253,7 @@
   function startDevGazeSim(){
     if(devAnimId) return;
     el.gazeDot.hidden = true;
+    syncReticleCursor();
     el.gazeBlob.hidden = false;
     devPrevX = devMouseX; devPrevY = devMouseY; devConfidence = 1; devWobbleT = 0; devAngle = 0;
     realSmoothX = null; realSmoothY = null; realRawPrevX = null; realRawPrevY = null; // don't carry a stale run's state into a fresh one
@@ -2805,7 +4272,10 @@
         // movement or just jitter" before deciding how hard to smooth.
         var rawStep = Math.hypot(devMouseX-realRawPrevX, devMouseY-realRawPrevY);
         realRawPrevX = devMouseX; realRawPrevY = devMouseY;
-        var alpha = REAL_SMOOTH_MIN + (REAL_SMOOTH_MAX-REAL_SMOOTH_MIN) * Math.min(1, rawStep/REAL_SMOOTH_SPEED_REF);
+        // The Gaze Board tracker hands over a point its own fixation
+        // filter has already smoothed, tuned to this person's measured
+        // noise. A second smoother here would only add lag.
+        var alpha = gbActive ? 1 : REAL_SMOOTH_MIN + (REAL_SMOOTH_MAX-REAL_SMOOTH_MIN) * Math.min(1, rawStep/REAL_SMOOTH_SPEED_REF);
         realSmoothX += (devMouseX-realSmoothX) * alpha;
         realSmoothY += (devMouseY-realSmoothY) * alpha;
         dx = realSmoothX-devPrevX; dy = realSmoothY-devPrevY;
@@ -2860,6 +4330,8 @@
       el.gazeBlob.style.borderRadius = r1+'% '+(100-r1)+'% '+r3+'% '+(100-r3)+'% / '+r2+'% '+r4+'% '+(100-r4)+'% '+(100-r2)+'%';
       el.gazeBlob.style.transform = 'translate(-50%,-50%) rotate('+devAngle+'rad) scaleX('+stretch.toFixed(2)+')';
       el.gazeBlob.style.background = confidenceBlobGradient(devConfidence);
+      // Faded while there's no fresh gaze, so it reads as "lost", not "here".
+      el.gazeBlob.style.opacity = gbGazeStale() ? '0.3' : '';
       updateBlobKeyHover(blobX, blobY);
       devAnimId = requestAnimationFrame(frame);
     })();
@@ -2869,9 +4341,312 @@
     devAnimId = null;
     el.gazeBlob.hidden = true;
     el.gazeDot.hidden = !settings.showGazeDot;
+    syncReticleCursor();
     clearGazeHover();
     blobCooldownEntry = null;
+    blobRefractory = null;
   }
+
+  /* ============================================================
+     Magnify-where-you-look. Gaze-following magnification is a real
+     assistive-tech pattern: give up seeing the whole board at once in
+     exchange for much larger targets exactly where the person is
+     already looking - which is the trade an imprecise webcam tracker
+     wants to make. It grows only while the estimate is genuinely
+     settled and eases straight back out on any real movement, so the
+     board never stays blown up around a stale guess.
+
+     It is one uniform scale on the board as a whole, anchored on the
+     point being looked at - a pinch-zoom, in other words, and nothing
+     else. Keys keep their exact proportions and spacing relative to one
+     another, so no key ever grows into its neighbour; the board simply
+     gets closer, and the board's own box clips the overflow the way a
+     screen edge clips a photo you spread two fingers on.
+
+     It grows at one constant rate the whole way, rather than easing
+     off as it approaches the ceiling: hold still and the board keeps
+     getting bigger at exactly the pace it started at, until it reaches
+     GAZE_ZOOM_MAX. That makes the zoom predictable - the longer you
+     linger the bigger it gets, in direct proportion, with no point
+     where it quietly stops rewarding you for waiting. Any real movement
+     runs the same ramp backwards, several times faster.
+
+     Being a transform rather than a font/size change means nothing
+     re-flows: layout stays identical and only the painted result grows.
+     That keeps selection honest for free - getBoundingClientRect()
+     reports post-transform screen rectangles, so both the native mouse
+     path and the gaze hit-test read the keys where they actually appear
+     at any zoom level. The one thing the transform cannot tell them is
+     that the wrapper is clipping, which is why the hit-test consults
+     gazeZoomClipRect() while a zoom is running.
+     ============================================================ */
+  var GAZE_ZOOM_MAX = 2.45;         // the one ceiling
+  var GAZE_ZOOM_SPEED = 0.40;       // x per SECOND while holding still, start to finish
+  var GAZE_ZOOM_RELEASE = 3.5;      // x per second on the way back - far quicker, never trap the view
+  var GAZE_ZOOM_STEADY_PX = 34;     // frame-to-frame movement under this counts as settled
+  var GAZE_ZOOM_ORIGIN_EASE = 0.12; // how quickly the focal point slides to a new spot
+  var GAZE_CURSOR_GROWTH = 0.45;    // the pointer scales up this much across the full zoom
+  var gazeZoomLevel = 1, gazeZoomOriginX = null, gazeZoomOriginY = null;
+  var gazeZoomPrevX = null, gazeZoomPrevY = null, gazeZoomAnimId = null, gazeZoomBaseRect = null;
+  var gazeZoomPrevT = null;
+  var gazeZoomWrap = null;
+  // The tracker's own estimate when it's running, the mouse otherwise -
+  // the same point the rest of the app treats as "where they're looking".
+  // Our pointer and the OS arrow are two pointers claiming the same
+  // job, so the arrow is hidden over the board exactly while ours is
+  // on screen - and comes back the moment it isn't.
+  function syncReticleCursor(){
+    document.body.classList.toggle('reticle-cursor', !!el.gazeDot && !el.gazeDot.hidden);
+  }
+  function gazeZoomPoint(){
+    if(settings.gazeIndicator === 'real' && realSmoothX !== null) return [realSmoothX, realSmoothY];
+    return [devMouseX, devMouseY];
+  }
+  function startGazeZoom(){
+    if(gazeZoomAnimId) return;
+    gazeZoomBaseRect = null; gazeZoomPrevT = null;
+    gazeZoomWrap = document.querySelector('.board-wrap');
+    if(gazeZoomWrap) gazeZoomWrap.classList.add('zooming');
+    gazeZoomAnimId = requestAnimationFrame(gazeZoomFrame);
+  }
+  function stopGazeZoom(){
+    if(gazeZoomAnimId) cancelAnimationFrame(gazeZoomAnimId);
+    gazeZoomAnimId = null;
+    gazeZoomLevel = 1; gazeZoomOriginX = null; gazeZoomOriginY = null;
+    gazeZoomPrevX = null; gazeZoomPrevY = null; gazeZoomBaseRect = null;
+    gazeZoomPrevT = null;
+    if(gazeZoomWrap) gazeZoomWrap.classList.remove('zooming');
+    gazeZoomWrap = null;
+    var root = document.documentElement.style;
+    root.setProperty('--lens', '0');
+    root.setProperty('--cursor-scale', '1');
+    if(el.keyboard){
+      el.keyboard.style.transform = ''; el.keyboard.style.transformOrigin = '';
+    }
+  }
+  /* While a zoom is running the board's wrapper clips the enlarged
+     board, and a clipped key is not a key anyone can look at. The
+     hit-test works from getBoundingClientRect(), which knows about the
+     transform but nothing about the clip, so it asks for this rectangle
+     and ignores any keyboard target the gaze point reaches only outside
+     it. Null whenever no zoom is running, which is the common case. */
+  function gazeZoomClipRect(){
+    if(!gazeZoomWrap || gazeZoomLevel <= 1.001) return null;
+    return gazeZoomWrap.getBoundingClientRect();
+  }
+  function gazeZoomFrame(){
+    if(!settings.gazeZoom || !el.keyboard){ stopGazeZoom(); return; }
+    var p = gazeZoomPoint(), x = p[0], y = p[1];
+    // Only re-measure the board's true unscaled rect while it's
+    // basically unzoomed - reading it mid-transform would feed the
+    // already-scaled rect back into its own origin math.
+    if(gazeZoomLevel < 1.02 || !gazeZoomBaseRect) gazeZoomBaseRect = el.keyboard.getBoundingClientRect();
+    var rect = gazeZoomBaseRect;
+    var moved = (gazeZoomPrevX === null) ? 0 : Math.hypot(x-gazeZoomPrevX, y-gazeZoomPrevY);
+    gazeZoomPrevX = x; gazeZoomPrevY = y;
+    // Settled-ness is judged against the wrapper rather than the board:
+    // once the board is magnified its own rect has grown well past where
+    // the keys are actually visible, whereas the wrapper is the window
+    // being looked through and never moves.
+    var win = gazeZoomWrap ? gazeZoomWrap.getBoundingClientRect() : rect;
+    var inside = x >= win.left && x <= win.right && y >= win.top && y <= win.bottom;
+    // One steady rate, all the way from 1x to the ceiling: the board
+    // gets bigger at the same pace in the first second as in the fifth,
+    // so keeping still is rewarded at a rate you can actually predict.
+    // Measured in x per SECOND against the real frame delta rather than
+    // per frame, so it grows at the same speed on a 60Hz screen and a
+    // 144Hz one. dt is capped so a stalled tab resuming cannot jump the
+    // zoom in a single step.
+    var now = performance.now();
+    var dt = (gazeZoomPrevT === null) ? 0.016 : Math.min(0.05, (now - gazeZoomPrevT)/1000);
+    gazeZoomPrevT = now;
+    if(inside && moved < GAZE_ZOOM_STEADY_PX){
+      gazeZoomLevel = Math.min(GAZE_ZOOM_MAX, gazeZoomLevel + GAZE_ZOOM_SPEED*dt);
+    }else{
+      gazeZoomLevel = Math.max(1, gazeZoomLevel - GAZE_ZOOM_RELEASE*dt);
+    }
+    // Anchoring the transform origin on the gaze point is what makes it
+    // read as "zoom toward where I'm looking": that exact spot stays
+    // put while everything around it grows away from it.
+    var localX = Math.max(0, Math.min(rect.width, x - rect.left));
+    var localY = Math.max(0, Math.min(rect.height, y - rect.top));
+    if(gazeZoomOriginX === null){ gazeZoomOriginX = localX; gazeZoomOriginY = localY; }
+    gazeZoomOriginX += (localX - gazeZoomOriginX) * GAZE_ZOOM_ORIGIN_EASE;
+    gazeZoomOriginY += (localY - gazeZoomOriginY) * GAZE_ZOOM_ORIGIN_EASE;
+    el.keyboard.style.transformOrigin = gazeZoomOriginX.toFixed(1) + 'px ' + gazeZoomOriginY.toFixed(1) + 'px';
+    el.keyboard.style.transform = gazeZoomLevel <= 1.001 ? '' : 'scale(' + gazeZoomLevel.toFixed(3) + ')';
+    // 0 at rest, 1 fully zoomed - the vignette and the pointer's own size
+    // both come off this one number, so they arrive and leave with the
+    // zoom instead of drifting out of step with it.
+    var strength = Math.max(0, Math.min(1, (gazeZoomLevel - 1) / (GAZE_ZOOM_MAX - 1)));
+    var root = document.documentElement.style;
+    // The pointer grows along with the board it is picking through, so it
+    // stays the same size relative to a key instead of shrinking into one
+    // as that key gets bigger. Taken off the live zoom level rather than
+    // off `strength`, which saturates at the end of the first stage -
+    // this way the pointer keeps pace through the slow second stage too.
+    root.setProperty('--cursor-scale', (1 + GAZE_CURSOR_GROWTH*(gazeZoomLevel - 1)).toFixed(3));
+    root.setProperty('--lens', (strength*0.4).toFixed(3));
+    root.setProperty('--lens-x', ((x/window.innerWidth)*100).toFixed(2) + '%');
+    root.setProperty('--lens-y', ((y/window.innerHeight)*100).toFixed(2) + '%');
+    gazeZoomAnimId = requestAnimationFrame(gazeZoomFrame);
+  }
+  /* TEMPORARY tuning. Speeds are x-per-second, so each one can be shown
+     both as its rate and as the time it takes to cross the full zoom
+     range - which is the form anyone can actually judge by feel. Comes
+     out with the sliders. */
+  function applyZoomTuning(){
+    GAZE_ZOOM_SPEED     = settings.zoomSpeed / 100;
+    GAZE_ZOOM_MAX       = settings.zoomMax / 100;
+    GAZE_ZOOM_RELEASE   = settings.zoomRelease / 100;
+    GAZE_ZOOM_STEADY_PX = settings.zoomSteady;
+    var span = GAZE_ZOOM_MAX - 1;
+    var rows = [
+      [el.zoomSpeedSlider,   el.zoomSpeedValue,   settings.zoomSpeed,
+       GAZE_ZOOM_SPEED.toFixed(2) + 'x/s (' + (span/GAZE_ZOOM_SPEED).toFixed(1) + ' s to full)'],
+      [el.zoomMaxSlider,     el.zoomMaxValue,     settings.zoomMax,
+       GAZE_ZOOM_MAX.toFixed(2) + 'x'],
+      [el.zoomReleaseSlider, el.zoomReleaseValue, settings.zoomRelease,
+       GAZE_ZOOM_RELEASE.toFixed(2) + 'x/s (' + (span/GAZE_ZOOM_RELEASE).toFixed(1) + ' s back)'],
+      [el.zoomSteadySlider,  el.zoomSteadyValue,  settings.zoomSteady,
+       settings.zoomSteady + ' px']
+    ];
+    for(var i=0; i<rows.length; i++){
+      if(rows[i][0]) rows[i][0].value = rows[i][2];
+      if(rows[i][1]) rows[i][1].textContent = rows[i][3];
+    }
+    // Tuning a magnification that isn't running tells you nothing, so
+    // the whole block follows the switch above it.
+    if(el.zoomTuneRows) el.zoomTuneRows.hidden = !settings.gazeZoom;
+  }
+  function applyGazeZoom(){
+    syncSwitch(el.gazeZoomSwitch, settings.gazeZoom);
+    if(el.gazeZoomValue) el.gazeZoomValue.textContent = settings.gazeZoom ? 'on' : 'off';
+    applyZoomTuning();
+    if(settings.gazeZoom && isDevUser()) startGazeZoom();
+    else stopGazeZoom();
+  }
+  // TEMPORARY: one handler for all four, since each does the same thing.
+  [['zoomSpeedSlider','zoomSpeed'], ['zoomMaxSlider','zoomMax'],
+   ['zoomReleaseSlider','zoomRelease'], ['zoomSteadySlider','zoomSteady']
+  ].forEach(function(pair){
+    var node = el[pair[0]];
+    if(!node) return;
+    node.addEventListener('input', function(){
+      settings[pair[1]] = Number(node.value);
+      applyZoomTuning();
+      saveSettings();
+    });
+  });
+  if(el.zoomTuneReset) el.zoomTuneReset.addEventListener('click', function(){
+    ['zoomSpeed','zoomMax','zoomRelease','zoomSteady'].forEach(function(k){
+      settings[k] = DEFAULT_SETTINGS[k];
+    });
+    applyZoomTuning();
+    saveSettings();
+  });
+
+  /* Edge tabs. Each one is blink-only, so resting a gaze on it lights it
+     up but never opens anything by itself - a rail that opened from
+     dwell alone would fly out every time someone looked past the edge
+     of the screen on their way somewhere else. */
+  function toggleRail(rail, tab){
+    if(!rail || !settings.autoRails) return;
+    var open = rail.classList.toggle('rail-open');
+    if(tab){
+      tab.classList.toggle('open-now', open);
+      tab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    refitBoard();
+  }
+  /* A rail sliding in or out changes how much width the board has, and the
+     board's cell size is measured from exactly that. Re-measured after the
+     slide has finished rather than during it, or it would read the width
+     the rail is moving away from. */
+  var railRefitTimer = null;
+  function refitBoard(){
+    clearTimeout(railRefitTimer);
+    railRefitTimer = setTimeout(function(){
+      renderKeyboard();
+      applyPredictions();
+    }, 260);
+  }
+  function applyRails(){
+    var row = document.querySelector('.body-row');
+    if(row) row.classList.toggle('rails-auto', !!settings.autoRails);
+    if(el.railTabSug) el.railTabSug.hidden = !settings.autoRails;
+    if(el.railTabFav) el.railTabFav.hidden = !settings.autoRails;
+    syncSwitch(el.autoRailsSwitch, settings.autoRails);
+    if(el.autoRailsValue) el.autoRailsValue.textContent = settings.autoRails ? 'on' : 'off';
+    // Switching auto-hide off leaves both rails permanently visible, so
+    // the remembered open/closed state has to be cleared or a rail would
+    // come back still carrying it the next time it is switched on.
+    if(!settings.autoRails){
+      var sug = document.getElementById('suggestions');
+      var fav = document.getElementById('favorites');
+      if(sug) sug.classList.remove('rail-open');
+      if(fav) fav.classList.remove('rail-open');
+      if(el.railTabSug) el.railTabSug.classList.remove('open-now');
+      if(el.railTabFav) el.railTabFav.classList.remove('open-now');
+    }
+  }
+  if(el.railTabSug) attachBlinkOnly(el.railTabSug, function(){
+    toggleRail(document.getElementById('suggestions'), el.railTabSug);
+  });
+  if(el.railTabFav) attachBlinkOnly(el.railTabFav, function(){
+    toggleRail(document.getElementById('favorites'), el.railTabFav);
+  });
+  if(el.autoRailsSwitch) el.autoRailsSwitch.addEventListener('click', function(){
+    settings.autoRails = !settings.autoRails;
+    applyRails();
+    refitBoard();
+    saveSettings();
+  });
+  document.querySelectorAll('input[name="predictionDisplay"]').forEach(function(r){
+    r.addEventListener('change', function(){
+      if(!r.checked) return;
+      settings.predictionDisplay = r.value;
+      applyPredictions();
+      saveSettings();
+    });
+  });
+  document.querySelectorAll('input[name="boardShape"]').forEach(function(r){
+    r.addEventListener('change', function(){
+      if(!r.checked) return;
+      settings.boardShape = r.value;
+      updateGridShape(); rebuildLayouts();
+      saveSettings(); renderKeyboard(); applyPredictions();
+    });
+  });
+
+  /* Visual polish. The level goes on the root element and the
+     stylesheet does the rest; the only thing JavaScript owns is the
+     ambient eye, which is a whole animation loop rather than a few
+     CSS declarations and so has to actually be switched off. */
+  var POLISH_LABELS = ['', '20-minute mockup', 'Weekend project', 'Shipped product', 'Design team', 'Year of polish'];
+  function applyPolish(){
+    var level = Math.max(1, Math.min(5, Math.round(Number(settings.polish) || 5)));
+    settings.polish = level;
+    document.documentElement.dataset.polish = String(level);
+    if(el.polishSlider) el.polishSlider.value = level;
+    if(el.polishValue) el.polishValue.textContent = POLISH_LABELS[level];
+  }
+  if(el.polishSlider) el.polishSlider.addEventListener('input', function(){
+    settings.polish = Number(el.polishSlider.value);
+    applyPolish();
+    saveSettings();
+  });
+  // The board is measured from the window now, so it has to be re-measured
+  // when the window changes. Debounced: a drag-resize fires this
+  // continuously, and each render rebuilds all thirty keys.
+  var boardRefitTimer = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(boardRefitTimer);
+    boardRefitTimer = setTimeout(function(){
+      renderKeyboard();
+      applyPredictions();
+    }, 160);
+  });
 
   /* ============================================================
      Dev tool: REAL webcam eye tracking, via WebGazer.js (Brown
@@ -2950,6 +4725,7 @@
   }
   var realTrackingActive = false, realNoDataTimer = null;
   async function startRealGazeTracking(){
+    if(settings.gazeEngine !== 'webgazer' && gbAvailable() && !gbLoadFailed) return startGbTracking();
     if(realTrackingActive) return;
     realGazeHistory = [];
     setRealTrackerStatus('loading', 'Loading the eye-tracking library…');
@@ -3021,6 +4797,9 @@
     realTrackingActive = true;
     setRealTrackerStatus('loading', 'Camera connected — calibrating…');
     if(el.realRecalibrateBtn) el.realRecalibrateBtn.hidden = false;
+    // The test dots come from the Gaze Board tracker's code, but they can
+    // measure WebGazer just as well - that is the fair comparison.
+    if(el.realMeasureBtn) el.realMeasureBtn.hidden = !gbAvailable();
     if(realNoDataTimer) clearTimeout(realNoDataTimer);
     realNoDataTimer = setTimeout(function(){
       if(realTrackingActive && realGazeHistory.length === 0){
@@ -3030,16 +4809,234 @@
     showGazeCalibSetup();
   }
   function stopRealGazeTracking(){
+    stopGbTracking();
     if(realNoDataTimer){ clearTimeout(realNoDataTimer); realNoDataTimer = null; }
     stopGazeCalibTimers();
     gazeCalibState = null;
     if(el.gazeCalibOverlay) el.gazeCalibOverlay.hidden = true;
     if(el.realRecalibrateBtn) el.realRecalibrateBtn.hidden = true;
+    if(el.realMeasureBtn) el.realMeasureBtn.hidden = true;
     if(!realTrackingActive) return;
     realTrackingActive = false;
     try{ if(window.webgazer) window.webgazer.end(); }catch(e){}
     setRealTrackerStatus('', '');
   }
+
+
+  /* ============================================================
+     The Gaze Board eye tracker (gaze-core.js + gaze-tracker.js) - the
+     default engine for "Real webcam". The tracker owns the camera,
+     MediaPipe and its own calibration screens; this block only connects
+     it to the keyboard:
+
+       its filtered gaze point  -> devMouseX/Y, the same input the blob
+                                   and the key hit-testing already read
+       its deliberate blinks    -> the same commit path a click uses
+       confirmed key presses    -> back to the tracker, as free new
+                                   calibration points (drift correction)
+       a finished calibration   -> saved with the profile, so it is
+                                   there next time without recalibrating
+
+     If gaze-core.js or gaze-tracker.js did not load, everything here
+     stands aside and "Real webcam" uses WebGazer as before.
+     ============================================================ */
+  var gbActive = false, gbStarting = false, gbWired = false;
+  var gbLoadFailed = '';   // why the tracker could not load this session, if it could not
+  // No gaze for GB_GAP_MS (about three missed camera frames) pauses a dwell
+  // in progress. A natural blink, counting the lids' fall and rise, blanks
+  // the gaze for up to about 0.6s; past GB_STALE_MS it really is lost, and
+  // the hover is dropped altogether.
+  var gbLastGazeT = 0, GB_STALE_MS = 700, GB_GAP_MS = 100;
+  function gbAvailable(){ return !!(window.GazeTracker && window.GazeCore); }
+  function gbGazeStale(){ return gbActive && performance.now() - gbLastGazeT > GB_STALE_MS; }
+  function gbWire(){
+    if(gbWired || !gbAvailable()) return;
+    gbWired = true;
+    GazeTracker.on('gaze', function(g){
+      if(!gbActive) return;
+      devMouseX = g.x; devMouseY = g.y;
+      gbLastGazeT = performance.now();
+      pushRealGazeSample(g.x, g.y);
+      // The blob - and with it key selection - starts on the first REAL
+      // gaze point after the camera warms up or a calibration ends, never
+      // on a stale position left over from before. (Does nothing if it is
+      // already running.)
+      startDevGazeSim();
+    });
+    GazeTracker.on('blink', function(b){
+      if(!gbActive || !settings.blinkSelect) return;
+      if(el.settingsPanel.classList.contains('open')) return;
+      // Pick the target from where the eyes were just BEFORE they began
+      // to close: a falling eyelid drags the iris estimate down with it,
+      // so the last point before the blink can sit on the key below.
+      // (No gaze arrives while the eyes are shut, so the pre-blink point is
+      // also the freshest real reading there is.)
+      if(b && b.x !== null && b.y !== null){
+        devMouseX = b.x; devMouseY = b.y;
+        gbLastGazeT = performance.now();
+        updateBlobKeyHover(b.x, b.y);
+      }
+      commitGazeHover(b && b.t0 ? b.t0 - 80 : null);
+    });
+    GazeTracker.on('status', function(st){
+      if(!gbActive && !gbStarting) return;
+      if(st.state === 'loading') setRealTrackerStatus('loading', st.text);
+      else if(st.state === 'error') setRealTrackerStatus('error', st.text);
+      else if(st.state === 'noface') setRealTrackerStatus('loading', st.text);
+      else if(st.state === 'active' && st.text === 'Tracking') setRealTrackerStatus('active', gbTrackingText());
+    });
+    GazeTracker.on('calibrated', function(c){
+      profileData.gazeModel = c.bundle;
+      persistProfileData();
+      updateGbSummary();
+    });
+  }
+  function gbTrackingText(){
+    var b = profileData.gazeModel;
+    return 'Tracking' + (b && b.accPx ? ' - calibrated to about ' + Math.round(b.accPx) + 'px average error' : '') + '.';
+  }
+  async function startGbTracking(){
+    if(gbActive || gbStarting) return;
+    gbWire();
+    realGazeHistory = [];
+    // Eyes are individual: load THIS profile's calibration, or none.
+    var who = currentProfile;
+    if(profileData.gazeModel) GazeTracker.setModel(profileData.gazeModel);
+    else GazeTracker.clearModel();
+    setRealTrackerStatus('loading', 'Starting the Gaze Board tracker…');
+    gbStarting = true;   // lets the download progress through to the status line
+    try{ await GazeTracker.start({ preview: settings.gazePreview }); }
+    catch(e){
+      gbStarting = false;
+      if(e && e.gbtCamera){ setRealTrackerStatus('error', e.message); return; }
+      // The tracker's engine could not load here at all (an old browser,
+      // no WebAssembly, MediaPipe unreachable). Rather than leave the
+      // person with nothing, use WebGazer for the rest of this session.
+      console.warn('Gaze Board tracker unavailable here - falling back to WebGazer.', e);
+      gbLoadFailed = (e && e.message) || String(e);
+      try{ GazeTracker.stop(); }catch(e2){}
+      applyGbRows();
+      if(settings.gazeIndicator === 'real' && isDevUser() && currentProfile === who) startRealGazeTracking();
+      return;
+    }
+    gbStarting = false;
+    // The person may have switched away - or signed out, or someone else
+    // signed in - while it was loading.
+    if(settings.gazeIndicator !== 'real' || settings.gazeEngine === 'webgazer' || !isDevUser() || currentProfile !== who){
+      try{ GazeTracker.stop(); }catch(e){}
+      return;
+    }
+    gbActive = true; realTrackingActive = true;
+    GazeTracker.setBlinkMs(settings.blinkMs);
+    el.realRecalibrateBtn.hidden = false;
+    if(el.realMeasureBtn) el.realMeasureBtn.hidden = false;
+    updateGbSummary();
+    if(GazeTracker.hasModel()){
+      setRealTrackerStatus('active', 'Using your saved calibration. If accuracy feels off today, Recalibrate offers a 25-second tune-up.');
+      // The blob appears with the first gaze point (see the 'gaze' handler).
+    }else{
+      runGbCalibration('full');
+    }
+  }
+  function stopGbTracking(){
+    var wasActive = gbActive;
+    gbActive = false;
+    if(wasActive || (window.GazeTracker && GazeTracker.isRunning())){ try{ GazeTracker.stop(); }catch(e){} }
+  }
+  async function runGbCalibration(mode){
+    closeSettings();
+    stopDevGazeSim();
+    var r = null;
+    try{ r = await GazeTracker.calibrate({ mode: mode }); }
+    catch(e){ setRealTrackerStatus('error', (e && e.message) || String(e)); }
+    if(!gbActive) return;
+    if(GazeTracker.hasModel()){
+      setRealTrackerStatus('active', r ? gbTrackingText() : 'Calibration stopped - still using your previous calibration.');
+      // The blob comes back with the first gaze point after the overlay.
+    }else{
+      setRealTrackerStatus('error', 'Not calibrated yet - press Recalibrate eye tracking to set it up.');
+    }
+  }
+  function updateGbSummary(){
+    if(!el.gbSummary) return;
+    var b = profileData.gazeModel, ms = profileData.gazeMeasurements || [], parts = [];
+    if(gbLoadFailed) parts.push('The Gaze Board tracker could not start in this browser (' + gbLoadFailed + '), so WebGazer is being used instead.');
+    if(b && b.accPx){
+      parts.push('Last calibration: ' + Math.round(b.accPx) + 'px average error' +
+        (b.accDeg ? ' (about ' + b.accDeg.toFixed(1) + '\u00b0)' : '') +
+        (b.chosen ? ', ' + b.chosen + ' model' : '') +
+        (b.calibratedAt ? ', ' + new Date(b.calibratedAt).toLocaleDateString() : '') + '.');
+    }
+    var last = {};
+    ms.forEach(function(m){ last[m.engine] = m; });
+    var cmp = Object.keys(last).map(function(k){ return (k === 'webgazer' ? 'WebGazer' : 'Gaze Board tracker') + ' ' + Math.round(last[k].accPx) + 'px'; });
+    if(cmp.length) parts.push('Measured accuracy: ' + cmp.join(' vs ') + '.');
+    el.gbSummary.textContent = parts.join(' ');
+    el.gbSummary.hidden = !parts.length;
+  }
+  // Works for EITHER engine: the test dots read exactly what the keyboard
+  // reads, so two engines measured this way are measured fairly.
+  async function measureGazeAccuracy(){
+    if(!realTrackingActive || !gbAvailable()) return;
+    closeSettings();
+    var engine = gbActive ? 'gazeboard' : 'webgazer';
+    var stats = null;
+    try{
+      stats = await GazeTracker.measure(
+        gbActive ? null : function(){ return realSmoothX === null ? null : [realSmoothX, realSmoothY]; },
+        engine === 'webgazer' ? 'WebGazer accuracy' : 'Gaze Board tracker accuracy');
+    }catch(e){ console.error('Gaze Board: measurement failed', e); }
+    if(stats){
+      profileData.gazeMeasurements = (profileData.gazeMeasurements || []).concat([{
+        engine: engine, accPx: stats.accPx, precPx: stats.precPx, accDeg: stats.accDeg, t: Date.now()
+      }]).slice(-12);
+      persistProfileData();
+      updateGbSummary();
+    }
+  }
+  function applyGbRows(){
+    var real = settings.gazeIndicator === 'real' && isDevUser();
+    var gb = real && settings.gazeEngine !== 'webgazer' && gbAvailable() && !gbLoadFailed;
+    if(el.gazeEngineGroup) el.gazeEngineGroup.hidden = !gbAvailable();
+    if(el.gbPreviewRow) el.gbPreviewRow.hidden = !gb;
+    if(el.gbBlinkRow) el.gbBlinkRow.hidden = !gb;
+    document.querySelectorAll('input[name="gazeEngine"]').forEach(function(r){ r.checked = (r.value === settings.gazeEngine); });
+    syncSwitch(el.gazePreviewSwitch, settings.gazePreview);
+    if(el.gazePreviewValue) el.gazePreviewValue.textContent = settings.gazePreview ? 'on' : 'off';
+    syncSwitch(el.blinkSelectSwitch, settings.blinkSelect);
+    if(el.blinkSelectValue) el.blinkSelectValue.textContent = settings.blinkSelect ? 'on' : 'off';
+    if(el.blinkMsSlider) el.blinkMsSlider.value = settings.blinkMs;
+    if(el.blinkMsValue) el.blinkMsValue.textContent = settings.blinkMs;
+    updateGbSummary();
+  }
+  document.querySelectorAll('input[name="gazeEngine"]').forEach(function(r){
+    r.addEventListener('change', function(){
+      if(!r.checked) return;
+      settings.gazeEngine = r.value;
+      if(r.value === 'gazeboard') gbLoadFailed = '';   // picking it again is a request to retry
+      saveSettings();
+      if(settings.gazeIndicator === 'real' && isDevUser()){
+        stopDevGazeSim(); stopRealGazeTracking(); startRealGazeTracking();
+      }
+      applyGbRows();
+    });
+  });
+  if(el.gazePreviewSwitch) el.gazePreviewSwitch.addEventListener('click', function(){
+    settings.gazePreview = !settings.gazePreview;
+    if(gbActive) GazeTracker.setPreview(settings.gazePreview);
+    applyGbRows(); saveSettings();
+  });
+  if(el.blinkSelectSwitch) el.blinkSelectSwitch.addEventListener('click', function(){
+    settings.blinkSelect = !settings.blinkSelect;
+    applyGbRows(); saveSettings();
+  });
+  if(el.blinkMsSlider) el.blinkMsSlider.addEventListener('input', function(){
+    settings.blinkMs = Number(el.blinkMsSlider.value);
+    if(gbAvailable()) GazeTracker.setBlinkMs(settings.blinkMs);
+    if(el.blinkMsValue) el.blinkMsValue.textContent = settings.blinkMs;
+    saveSettings();
+  });
+  if(el.realMeasureBtn) el.realMeasureBtn.addEventListener('click', measureGazeAccuracy);
 
   /* ============================================================
      Gaze-position calibration for the real tracker - separate from
@@ -3373,6 +5370,7 @@
     el.webcamQualityValue.textContent = webcamQualityLabel(settings.webcamQuality);
     el.webcamQualityRow.hidden = settings.gazeIndicator !== 'simulate';
     if(el.realTrackerRow) el.realTrackerRow.hidden = settings.gazeIndicator !== 'real';
+    applyGbRows();
     if(settings.gazeIndicator === 'real' && isDevUser()){
       stopDevGazeSim();
       startRealGazeTracking();
@@ -3572,12 +5570,16 @@
   el.royaleStartBtn.addEventListener('click', startRoyaleRace);
   el.royaleForfeitBtn.addEventListener('click', closeRoyaleRace);
   el.royaleRematchBtn.addEventListener('click', startRoyaleRace);
-  el.realRecalibrateBtn.addEventListener('click', showGazeCalibSetup);
+  el.realRecalibrateBtn.addEventListener('click', function(){
+    if(gbActive) runGbCalibration(GazeTracker.hasModel() ? 'tune' : 'full');
+    else showGazeCalibSetup();
+  });
 
   /* ============================================================
      Auth gate wiring — tabs, form submits, sign out.
      ============================================================ */
   el.platformSignInBtn.addEventListener('click', attemptPlatformSignIn);
+  if(el.guestBtn) el.guestBtn.addEventListener('click', continueAsGuest);
   el.tabSignIn.addEventListener('click', function(){
     el.tabSignIn.classList.add('active'); el.tabCreate.classList.remove('active');
     el.signInForm.hidden = false; el.createForm.hidden = true;
