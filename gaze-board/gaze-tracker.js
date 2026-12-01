@@ -17,7 +17,7 @@
    Public API: window.GazeTracker
      start({ preview })        load MediaPipe, open the camera, begin tracking
      stop()                    release the camera
-     calibrate({ mode })       'full' | 'tune' | 'improve'  -> Promise<result>
+     calibrate({ mode })       'full' | 'standard' | 'tune' | 'improve'  -> Promise<result>
      measure(getGaze)          accuracy test for ANY gaze source -> Promise<stats>
      setModel(bundle)          restore a saved calibration
      on(event, fn) / off()     'gaze' | 'blink' | 'status' | 'calibrated'
@@ -62,13 +62,20 @@
   var latest = null;                 // { t, lm, f, q, usable }
   var lastFaceT = 0;
   var bundle = null;                 // { model, aff, noisePx, ... } - the saved calibration
-  var model = null, affine = null;
-  var filter = new C.FixationFilter({ threshPx: 110 });
+  var model = null, affine = null, guard = null;
+  var sizer = new C.IrisSizer();     // how big this person's iris is (learned, then held)
+  var snap = null, snapCtx = null;   // the camera frame being worked on, frozen
+  var eyeCv = null, eyeCtx = null, eyeGray = null;   // the strip of it around the eyes
+  var health = { n: 0, iris: 0, fps: 0, lastT: 0, ms: 0 };   // running tracking health
+  var lastIrisT = 0, notedBad = null, posture = { out: 0, t: 0, el: null, text: '' };
+  var filter = new C.FixationFilter({ sigma: 60 });
   var drift = new C.DriftCorrector({});
   var blink = new C.BlinkDetector({ minMs: 420 });
   var rawHist = [];                  // [{t, x, y}] post-affine, pre-drift - what selections are compared against
   var outHist = [];                  // [{t, x, y}] filtered output - for "where was I looking before that blink"
   var pendingSel = null;
+  var wasUsable = false;             // for spotting the moment the lids start to fall
+  var staleSaved = false;            // a saved calibration from an older tracker was set aside
   var calib = null;                  // the active calibration session, if any
   var previewOn = false, previewCanvas = null, previewCtx = null, previewNextT = 0;
   var handlers = {};
@@ -161,7 +168,13 @@
       var opts = function(d){
         return {
           baseOptions: { modelAssetBuffer: modelBuf.slice(), delegate: d },
-          runningMode: 'VIDEO',
+          // IMAGE, not VIDEO, on purpose. In VIDEO mode MediaPipe smooths its
+          // landmarks over time, and everything it reports then trails the
+          // real head by about a tenth of a second - while the iris, read
+          // from the pixels, does not. Unsmoothed, the two belong to the
+          // same instant, and the noise is independent from frame to frame,
+          // which is exactly what averages away. (Measured: 49 -> 22 px.)
+          runningMode: 'IMAGE',
           numFaces: 1,
           minFaceDetectionConfidence: 0.5,
           minFacePresenceConfidence: 0.5,
@@ -189,17 +202,31 @@
 
   /* ======================================================================
      CAMERA
-     720p is requested, not demanded. More pixels across the eye is the
-     single cheapest accuracy gain there is - iris landmark jitter is
-     roughly fixed in pixels, so a sharper eye shrinks it relative to the
-     eye's own movement - but a camera that cannot do 720p still works.
+     A size is requested, not demanded: a camera that cannot do it gives
+     the nearest it has, and everything still works.
      ====================================================================== */
+  /* The iris edges are measured in the camera's own pixels, so more of them
+     help (about a tenth less error at 1080p than 720p) - but only if this
+     machine can keep up. 1080p is asked for first; if it turns out slow,
+     the camera is turned down to 720p while the setup screen is still up.
+     A saved calibration is always used at the size it was made at. */
+  var camSettled = false, camFrames = 0;
+  function settleCamera(){
+    if(camSettled || !video || !(calib && calib.screen === 'setup')) return;
+    if(++camFrames < 75) return;
+    camSettled = true;
+    if(video.videoHeight <= 720 || (health.ms < 30 && health.fps > 22)) return;
+    var tr = stream && stream.getVideoTracks()[0];
+    if(tr && tr.applyConstraints) tr.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }).catch(function(){});
+  }
   async function startCamera(){
+    var was = bundle && bundle.camera, CAM_W = was && was.w || 1920, CAM_H = was && was.h || 1080;
+    camSettled = !!(was && was.w); camFrames = 0;
     if(stream) return;
     setStatus('loading', 'Asking for the camera…');
     try{
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+        video: { width: { ideal: CAM_W }, height: { ideal: CAM_H }, frameRate: { ideal: 30 }, facingMode: 'user' },
         audio: false
       });
     }catch(e){
@@ -256,10 +283,17 @@
   function processFrame(){
     if(!landmarker || !video || video.readyState < 2) return;
     var t = performance.now();
-    if(t <= lastTs) t = lastTs + 0.5;              // MediaPipe demands strictly increasing timestamps
+    if(t <= lastTs) t = lastTs + 0.5;
+    if(lastTs){ var gapMs = t - lastTs; health.fps += 0.05*(1000/Math.max(5, Math.min(500, gapMs)) - health.fps); }
     lastTs = t;
+    // Freeze this camera frame first. The face is found in it AND the iris
+    // edges are measured in it; read straight from the video, the camera can
+    // move on to the next frame in between, and the two would disagree.
+    var VW = video.videoWidth, VH = video.videoHeight;
+    if(!snap){ snap = document.createElement('canvas'); }
+    if(snap.width !== VW || snap.height !== VH){ snap.width = VW; snap.height = VH; snapCtx = snap.getContext('2d', { alpha: false }); }
     var res;
-    try{ res = landmarker.detectForVideo(video, t); detectErrors = 0; }
+    try{ snapCtx.drawImage(video, 0, 0, VW, VH); res = landmarker.detect(snap); detectErrors = 0; }
     catch(e){
       if(++detectErrors === 30) setStatus('error', 'The face tracker keeps failing on this device (' + e.message + ').');
       return;
@@ -270,11 +304,19 @@
       lastFaceT = t;
       var cats = res.faceBlendshapes && res.faceBlendshapes[0] && res.faceBlendshapes[0].categories;
       var mat = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0] && res.facialTransformationMatrixes[0].data;
-      fx = C.extractFeatures(lm, cats, mat, video.videoWidth, video.videoHeight);
+      fx = C.extractFeatures(lm, cats, mat, VW, VH);
       if(fx){
+        var ir = measureEyes(lm, VW, VH);
+        fx.f.ir = ir;
         var ev = blink.update(fx.q.blinkL, fx.q.blinkR, t);
         if(ev && ev.type === 'deliberate') onDeliberateBlink(ev);
         usable = blink.usable(t);
+        if(wasUsable && !usable) onLidsFalling(t);
+        wasUsable = usable;
+        if(usable){
+          health.n = Math.min(200, health.n + 1);
+          health.iris += ((ir && (ir.R || ir.L) ? (ir.R && ir.L ? 1 : 0.5) : 0) - health.iris)/Math.min(90, health.n);
+        }
         // The head-pose matrix's translation is in centimetres only if
         // MediaPipe's default camera model roughly fits this camera; ignore
         // anything implausible rather than report nonsense degrees.
@@ -282,6 +324,10 @@
       }
     }
     latest = { t: t, lm: lm || null, f: fx ? fx.f : null, q: fx ? fx.q : null, usable: usable };
+    health.ms += 0.05*(performance.now() - t - health.ms);
+    // Face gestures: every frame with a face, eyes open or shut, calibrated
+    // or not - but never while this tracker's own calibration screens are up.
+    if(fx && !calib) emit('face', { t: t, bs: fx.q.bs, yaw: fx.q.yaw, pitch: fx.q.pitch });
 
     if(calib){
       calib.onFrame(t, latest);
@@ -292,16 +338,41 @@
     }
     else track(t, latest, false);
 
+    settleCamera();
     if(previewOn && t >= previewNextT){ previewNextT = t + 70; drawPreview(previewCtx, previewCanvas, latest); }
+  }
+
+  /* The strip of the frozen frame around both eyes, as plain gray bytes, and
+     the iris edges in it. Green and red carry nearly all of the contrast
+     between iris and white; blue is mostly camera noise. */
+  function measureEyes(lm, VW, VH){
+    var x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+    EYE_RINGS.forEach(function(ring){ ring.forEach(function(i){ var p = lm[i]; if(p.x < x0) x0 = p.x; if(p.x > x1) x1 = p.x; if(p.y < y0) y0 = p.y; if(p.y > y1) y1 = p.y; }); });
+    var pad = 0.22*(x1 - x0)*VW;
+    var sx = Math.max(0, Math.floor(x0*VW - pad)), sy = Math.max(0, Math.floor(y0*VH - pad));
+    var ex = Math.min(VW, Math.ceil(x1*VW + pad)), ey = Math.min(VH, Math.ceil(y1*VH + pad)), w = ex - sx, h = ey - sy;
+    if(!(w > 30) || !(h > 12) || w*h > 600000) return null;
+    if(!eyeCv){ eyeCv = document.createElement('canvas'); eyeCv.width = 2; eyeCv.height = 2; eyeCtx = eyeCv.getContext('2d', { willReadFrequently: true, alpha: false }); }
+    if(eyeCv.width < w || eyeCv.height < h){ eyeCv.width = Math.max(eyeCv.width, w + 32); eyeCv.height = Math.max(eyeCv.height, h + 24); }
+    try{
+      eyeCtx.drawImage(snap, sx, sy, w, h, 0, 0, w, h);
+      var d = eyeCtx.getImageData(0, 0, w, h).data, n = w*h;
+      if(!eyeGray || eyeGray.length < n) eyeGray = new Uint8Array(n + 4096);
+      for(var k=0, o=0; k<n; k++, o+=4) eyeGray[k] = (d[o]*115 + d[o+1]*115 + d[o+2]*26) >> 8;
+    }catch(e){ return null; }
+    var img = { d: eyeGray, base: 0, stride: w, w: w, h: h, x0: sx, y0: sy };
+    return C.measureIrises(lm, VW, VH, function(){ return img; }, sizer);
   }
 
   /* ======================================================================
      FROM FEATURES TO A POINT ON THE SCREEN
-       model -> tune-up correction -> window position -> drift -> filter
+       two-eye guard -> model -> tune-up correction -> window position
+       -> self-correction -> fixation filter -> screen edges
      ====================================================================== */
   function track(t, fr, silent){
     if(!model){ return; }
     if(!fr.lm){
+      if(t - lastFaceT > 600) showPosture('');
       if(t - lastFaceT > 600) setStatus('noface', 'Can\'t see your face - check the camera and lighting.');
       return;
     }
@@ -309,22 +380,43 @@
       if(blink.closed) setStatus('active', 'Eyes closed');
       return;
     }
-    var p = model.predict(fr.f);
+    var g = C.applyGuard(guard, fr.f, fr.f.ir);
+    if(guard){
+      // Neither iris found: for a moment, that is a lid or a lash on its way
+      // past, and is skipped like a blink. If it goes on and the eyes look
+      // open (a reflection on a lens), MediaPipe's own view carries on,
+      // trusted much less. If they do not look open, they are shut.
+      if(g.src === 'neither'){ if(t - lastIrisT < 600 || !C.eyesLookOpen(guard, fr.f)) return; }
+      else lastIrisT = t;
+    }
+    notePosture(t, fr);
+    var p = model.predict(g.f);
     if(affine) p = C.applyAffine(affine, p[0], p[1]);
     p = toViewport(p);
-    rawHist.push({ t: t, x: p[0], y: p[1] });
+    if(g.w > 0.3) rawHist.push({ t: t, x: p[0], y: p[1] });   // what lessons are learned from: clear frames only
     while(rawHist.length && rawHist[0].t < t - 3000) rawHist.shift();
     var off = drift.offset(p[0], p[1], Date.now());
-    var o = filter.push(p[0] + off[0], p[1] + off[1], t);
-    var x = clamp(o.x, -40, window.innerWidth + 40), y = clamp(o.y, -40, window.innerHeight + 40);
+    var o = filter.push(p[0] + off[0], p[1] + off[1], t, g.w);
+    var x = edge(o.x, window.innerWidth), y = edge(o.y, window.innerHeight);
     outHist.push({ t: t, x: x, y: y });
     while(outHist.length && outHist[0].t < t - 1500) outHist.shift();
     if(silent) return;
     setStatus('active', 'Tracking');
     emit('gaze', { x: x, y: y, raw: [p[0], p[1]], t: t, jump: o.jump,
-                   sigma: bundle && bundle.noisePx ? bundle.noisePx : 80, q: fr.q });
+                   sigma: bundle && bundle.noisePx ? filter.sigma : 80, trust: g.w, src: g.src, q: fr.q });
   }
   function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
+  /* Nobody aims just past the edge of the screen - there is nothing there.
+     So a point that comes out a little beyond it belongs ON it: the very
+     edges become easier to hit than anywhere else, not harder. Further out,
+     they really are looking away, and the point stays off the screen where
+     it cannot select anything. */
+  function edge(v, size){
+    var m = Math.max(40, 0.045*size);
+    if(v < 2) return v > -m ? 2 : -40;
+    if(v > size - 2) return v < size + m ? size - 2 : size + 40;
+    return v;
+  }
 
   /* The calibration's screen positions are viewport pixels at the moment
      it ran. If the browser window later moves, or leaves full screen, the
@@ -344,6 +436,75 @@
     var dx = now.x - bundle.origin.x, dy = now.y - bundle.origin.y;
     if(Math.abs(dx) > 600 || Math.abs(dy) > 600) return p;
     return [p[0] - dx, p[1] - dy];
+  }
+
+  /* The lids begin to fall a frame or two before a blink is recognised,
+     and those frames drag the iris estimate downward - now and then far
+     enough to look like a real eye movement, which on screen is a cursor
+     that hops down and back on a blink. So when a blink begins, the last
+     ~145ms are taken back: the filter returns to where it was, and the
+     cursor with it. */
+  function onLidsFalling(t){
+    if(!model) return;
+    var since = t - 145;   // the lids' fall, plus the frame the blink detector takes to be sure
+    var o = filter.rewind(since);
+    while(rawHist.length && rawHist[rawHist.length-1].t >= since) rawHist.pop();
+    while(outHist.length > 1 && outHist[outHist.length-1].t >= since) outHist.pop();
+    if(calib || !o || o.x === null || !isFinite(o.x) || !isFinite(o.y)) return;
+    var x = edge(o.x, window.innerWidth), y = edge(o.y, window.innerHeight);
+    emit('gaze', { x: x, y: y, raw: null, t: t, jump: false, rewound: true,
+                   sigma: bundle && bundle.noisePx ? filter.sigma : 80, q: null });
+  }
+
+  /* ======================================================================
+     THE POSTURE GUIDE
+     The model knows every head position the calibration saw, plus a margin.
+     Well outside it, it is guessing. The best correction for that is the
+     simplest one: say which way to move back. Shown as one quiet line at the
+     top of the screen after a couple of seconds outside, and gone as soon as
+     the person is back. Never flashes; nothing is blocked by it.
+     ====================================================================== */
+  var POSTURE_DIMS = [
+    { i: 15, hi: 'Move a little to your right', lo: 'Move a little to your left', min: 0.035 },
+    { i: 16, hi: 'Sit up a little', lo: 'Sit a little lower', min: 0.05 },
+    { i: 17, hi: 'Move back a little', lo: 'Move a little closer', min: 0.008 },
+    { i: 12, hi: 'Face the screen straight on', lo: 'Face the screen straight on', min: 0.12 }
+  ];
+  function postureAdvice(f){
+    var r = bundle && bundle.range, worst = 0, text = '';
+    if(!r || !f) return '';
+    POSTURE_DIMS.forEach(function(d, k){
+      var lo = r[k][0], hi = r[k][1], m = Math.max(d.min, 0.35*(hi - lo)), v = f[d.i];
+      var over = v > hi + m ? (v - hi - m)/m : v < lo - m ? (lo - m - v)/m : 0;
+      if(over > worst){ worst = over; text = v > hi ? d.hi : d.lo; }
+    });
+    return text;
+  }
+  function notePosture(t, fr){
+    var dt = posture.t ? Math.min(100, t - posture.t) : 33;
+    posture.t = t;
+    var text = postureAdvice(fr.f);
+    posture.out = clamp(posture.out + (text ? dt : -1.5*dt), 0, 3500);
+    if(text) posture.text = text;
+    showPosture(posture.out > 2200 || (posture.out > 700 && posture.el && !posture.el.hidden) ? posture.text : '');
+  }
+  function showPosture(text){
+    if(!posture.el){
+      if(!text) return;
+      ensureStyles();
+      posture.el = el('div', 'gbt-posture'); posture.el.setAttribute('role', 'status'); posture.el.hidden = true;
+      document.body.appendChild(posture.el);
+    }
+    var show = !!text && !calib && running;
+    if(show && posture.el.textContent !== text) posture.el.textContent = text;
+    posture.el.hidden = !show;
+  }
+  // what the head did during calibration, for the guide above
+  function postureRange(samples){
+    return POSTURE_DIMS.map(function(d){
+      var v = samples.map(function(q){ return q.f[d.i]; }).sort(function(a, b){ return a - b; }), n = v.length;
+      return n ? [v[Math.floor(0.01*n)], v[Math.min(n-1, Math.floor(0.99*n))]] : [-1e9, 1e9];
+    });
   }
 
   /* ======================================================================
@@ -369,22 +530,58 @@
      ====================================================================== */
   // endT: when the person was last known to be looking at the target -
   // "now" for a dwell, the moment before the lids began to fall for a
-  // blink. The first 120ms of the window are skipped: the eyes were still
-  // arriving.
-  function noteSelection(rect, dwellMs, endT){
+  // blink. The window skips its first 180ms (the eyes were still
+  // arriving) and its last 60ms (people often set off for the next key a
+  // moment before a dwell completes, anticipating it). What is left is
+  // summarised robustly - the median, then the average of the samples
+  // gathered around it - so a stray glance inside the dwell does not
+  // become a false lesson.
+  function median(a){ var s = a.slice().sort(function(x, y){ return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m])/2; }
+  // unlikely: the page does not believe this letter was meant - remember it
+  // in case it is taken back, but never learn from it.
+  function noteSelection(rect, dwellMs, endT, unlikely){
     pendingSel = null;
     if(!running || !model || !rect) return;
-    var to = endT || performance.now(), from = to - (dwellMs || 700) + 120;
-    var sx = 0, sy = 0, n = 0;
-    for(var i=0; i<rawHist.length; i++){ if(rawHist[i].t >= from && rawHist[i].t <= to){ sx += rawHist[i].x; sy += rawHist[i].y; n++; } }
-    if(n < 4) return;
-    pendingSel = { mx: sx/n, my: sy/n, cx: rect.left + rect.width/2, cy: rect.top + rect.height/2 };
+    var to = (endT || performance.now()) - 60, from = to - (dwellMs || 700) + 180;
+    var pts = [];
+    for(var i=0; i<rawHist.length; i++){ var h = rawHist[i]; if(h.t >= from && h.t <= to) pts.push(h); }
+    if(pts.length < 4) return;
+    var cx0 = median(pts.map(function(h){ return h.x; })), cy0 = median(pts.map(function(h){ return h.y; }));
+    var d = pts.map(function(h){ return Math.hypot(h.x - cx0, h.y - cy0); });
+    var cut = Math.max(2.5*median(d), 40), sx = 0, sy = 0, n = 0;
+    pts.forEach(function(h, k){ if(d[k] <= cut){ sx += h.x; sy += h.y; n++; } });
+    if(n < 3) return;
+    pendingSel = { mx: sx/n, my: sy/n, cx: rect.left + rect.width/2, cy: rect.top + rect.height/2, w: rect.width, h: rect.height, t: performance.now(), skip: !!unlikely };
+    if(notedBad && likelyMissed(notedBad, pendingSel)) pendingSel.meant = notedBad;
+    notedBad = null;
+  }
+  /* LEARNING FROM A CORRECTED MISTAKE. A key was selected, taken back, and a
+     different one picked right afterwards. Was that a slip of the tracker,
+     or did the person just change their mind? It was the tracker if the new
+     key is a neighbour of the old one AND the first look already leaned
+     towards it. Then the first look was meant for the new key, and is worth
+     learning from - it is precisely the error that needs fixing. */
+  function likelyMissed(bad, now){
+    if(now.t - bad.t > 9000) return false;
+    var dx = now.cx - bad.cx, dy = now.cy - bad.cy, d = Math.hypot(dx, dy);
+    if(d < 8 || Math.abs(dx) > 1.25*(bad.w + now.w)/2 || Math.abs(dy) > 1.25*(bad.h + now.h)/2) return false;
+    var off = drift.offset(bad.mx, bad.my, Date.now());
+    var lean = ((bad.mx + off[0] - bad.cx)*dx + (bad.my + off[1] - bad.cy)*dy)/(d*d);   // 0 = old key's centre, 1 = new key's
+    return lean > 0.12 && lean < 1.3;
   }
   function confirmSelection(){
-    if(pendingSel) drift.add(pendingSel.mx, pendingSel.my, pendingSel.cx, pendingSel.cy, Date.now());
+    if(pendingSel && !pendingSel.skip){
+      var now = Date.now();
+      drift.add(pendingSel.mx, pendingSel.my, pendingSel.cx, pendingSel.cy, now, { w: pendingSel.w, h: pendingSel.h });
+      if(pendingSel.meant){
+        drift.add(pendingSel.meant.mx, pendingSel.meant.my, pendingSel.cx, pendingSel.cy, now, { w: pendingSel.w, h: pendingSel.h, noise: 1.6 });
+        fixesLearned++;
+      }
+    }
     pendingSel = null;
   }
-  function rejectSelection(){ pendingSel = null; }
+  function rejectSelection(){ notedBad = pendingSel; pendingSel = null; }
+  var fixesLearned = 0;
 
   /* ======================================================================
      STYLES
@@ -454,6 +651,8 @@
     '.gbt-bar i{display:block;height:100%;background:var(--accent,#38d9e8);transition:width .25s ease}',
     '.gbt-pv{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:176px;height:99px;border-radius:12px;overflow:hidden;z-index:15;box-shadow:0 6px 20px rgba(0,0,0,.35);background:#000;pointer-events:none}',
     '.gbt-pv canvas{width:100%;height:100%;display:block}',
+    '.gbt-posture{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;pointer-events:none;padding:8px 16px;border-radius:999px;font-size:.95rem;font-weight:600;background:var(--panel,#121a20);color:var(--text,#e8f0f4);border:1px solid var(--focus,#f0a93c);box-shadow:0 6px 20px rgba(0,0,0,.25)}',
+    '.gbt-posture[hidden]{display:none!important}',
     '@media (prefers-reduced-motion:reduce){.gbt-tgt.rec .gbt-dot{animation:none}}'
   ].join('\n');
   function ensureStyles(){
@@ -579,6 +778,15 @@
       out.push({ ok: lightOk, title: 'Lighting',
         hint: !L ? 'Checking…' : L.face <= 55 ? 'Your face is quite dark - turn on a light in front of you.' : L.face <= 0.6*L.all ? 'Bright light behind you - face a window or lamp instead of having it behind.' : 'Your face is evenly lit.' });
     }
+    if(hasFace){
+      var seen = health.n >= 25, eyesOk = !seen || health.iris >= 0.75;
+      out.push({ ok: seen && eyesOk, title: 'Eye detail', hint: !seen ? 'Looking for the edges of your irises…'
+        : health.iris >= 0.75 ? 'The edges of both irises are clear.'
+        : health.iris >= 0.4 ? 'Only partly clear. More light on your face helps most; if you wear glasses, tilt them slightly or move the light to the side.'
+        : 'The iris edges are hard to see - usually glare on glasses, or too little light on your face.' });
+    }
+    if(health.n >= 25) out.push({ ok: health.fps >= 20, warnOnly: true, title: 'Speed ' + Math.round(health.fps) + ' frames a second',
+      hint: health.fps >= 20 ? 'Fast enough to follow your eyes closely.' : 'Slow. Cameras slow down in dim light - add light, and close other programs.' });
     var camOk = (cam.h || 0) >= 600;
     out.push({ ok: camOk, warnOnly: true, title: 'Camera ' + (cam.w ? cam.w + '×' + cam.h : ''),
       hint: camOk ? 'HD resolution - good detail around the eyes.' : 'Lower resolution than ideal; it will still work, a little less precisely.' });
@@ -594,7 +802,7 @@
      ====================================================================== */
   function Session(opts){
     this.opts = opts || {};
-    this.mode = this.opts.mode || 'full';
+    this.mode = this.opts.mode || 'full'; this.openedAs = this.mode;
     this.screen = null; this.seq = null; this.raf = null;
     this.resolve = null; this.done = false;
     this.extra = this.opts.extraPoints || null;
@@ -632,16 +840,19 @@
     this.screen = 'setup';
     var card = el('div', 'gbt-card');
     var modeHtml = '';
-    if(this.mode === 'full' || this.mode === 'tune'){
+    if(this.mode === 'full' || this.mode === 'standard' || this.mode === 'tune'){
       modeHtml = '<div class="gbt-modes">' +
-        '<label><input type="radio" name="gbtMode" value="full"' + (this.mode === 'full' || !hasSaved ? ' checked' : '') + '>' +
-          '<div><b>Full calibration</b><span>About 5½ minutes. Builds a model of your eyes from scratch - the most accurate option.</span></div></label>' +
+        '<label><input type="radio" name="gbtMode" value="full"' + (this.mode === 'full' || (!hasSaved && this.mode !== 'standard') ? ' checked' : '') + '>' +
+          '<div><b>Full calibration</b><span>About 6 minutes. Builds a model of your eyes from scratch - the most accurate option.</span></div></label>' +
+        '<label><input type="radio" name="gbtMode" value="standard"' + (this.mode === 'standard' ? ' checked' : '') + '>' +
+          '<div><b>Standard calibration</b><span>About 4 minutes. Nearly as accurate, and easier on tired eyes.</span></div></label>' +
         (hasSaved ? '<label><input type="radio" name="gbtMode" value="tune"' + (this.mode === 'tune' ? ' checked' : '') + '>' +
           '<div><b>Quick tune-up</b><span>About 25 seconds. Keeps your saved calibration and adjusts it to where you are sitting today.</span></div></label>' : '') +
         '</div>';
     }
     card.innerHTML =
       '<h2>' + (this.mode === 'measure' ? 'Measure accuracy' : this.mode === 'improve' ? 'Improve weak spots' : 'Set up eye tracking') + '</h2>' +
+      (staleSaved && (this.mode === 'full' || this.mode === 'standard') ? '<p><b>The tracker has been improved since your last calibration</b> - it now measures the iris directly in the camera picture, and is far more precise - so it needs one fresh calibration.</p>' : '') +
       '<p>Get these right first - they decide most of the accuracy before a single dot is shown. Everything runs on this device; no video leaves it.</p>' +
       '<div class="gbt-row"><div class="gbt-prev"><canvas width="480" height="270"></canvas></div><div class="gbt-checks"></div></div>' +
       modeHtml +
@@ -671,6 +882,8 @@
     startBtn.addEventListener('click', function(){
       var picked = card.querySelector('input[name="gbtMode"]:checked');
       if(picked) self.mode = picked.value;
+      if(self.mode === 'tune' && bundle && bundle.irisR) sizer = new C.IrisSizer(bundle.irisR);
+      else if(self.openedAs === 'tune' && (self.mode === 'full' || self.mode === 'standard')) sizer = new C.IrisSizer();
       self.beginRun();
     });
     cancelBtn.addEventListener('click', function(){ self.finish(null); });
@@ -717,7 +930,8 @@
       var W = window.innerWidth, H = window.innerHeight;
       self.W = W; self.H = H;
       self.seq = new C.Sequencer({ W: W, H: H, mode: self.mode, seed: (Date.now() % 100000) + 1,
-                                   getGaze: self.opts.getGaze, extraPoints: self.extra });
+                                   getGaze: self.opts.getGaze, extraPoints: self.extra,
+                                                   predict: self.mode === 'tune' && model ? function(f){ var a = C.applyGuard(guard, f, f.ir); return guard && a.src === 'neither' ? null : model.predict(a.f); } : null });
       self.startedAt = performance.now();
       var tick = function(){
         if(self.done) return;
@@ -786,26 +1000,36 @@
     var goodGrid = Object.keys(counts).filter(function(k){ return counts[k] >= 8; }).length;
     var needGrid = this.mode === 'improve' ? 1 : 25;
     var goodValid = (seq.valid || []).filter(function(r){ return r.pts.length >= 6; }).length;
-    if(goodGrid < needGrid || (this.mode === 'full' && goodValid < 6)){
+    if(goodGrid < needGrid || ((this.mode === 'full' || this.mode === 'standard') && goodValid < 6)){
       this.showFailure(goodGrid, goodValid); return;
     }
     var card = el('div', 'gbt-card');
     card.innerHTML = '<h2>Building your model</h2>' +
-      '<p>Fitting five kinds of model to your data and testing each one on targets it never saw. The one that generalises best wins.</p>' +
-      '<div class="gbt-bar"><i style="width:4%"></i></div><p class="gbt-small gbt-step">Measuring how far your eyes lag behind a moving dot…</p>';
+      '<p>Fitting five kinds of model to your data and testing each one on targets it never saw. The best few are then combined.</p>' +
+      '<div class="gbt-bar"><i style="width:4%"></i></div><p class="gbt-small gbt-step">Sorting out which moments your eyes were really on each dot, and how they followed the moving one…</p>';
     this.ov.innerHTML = ''; this.ov.appendChild(card);
     var bar = card.querySelector('.gbt-bar i'), stepEl = card.querySelector('.gbt-step');
     var yieldUI = function(){ return new Promise(function(r){ setTimeout(r, 30); }); };
 
     (async function(){
       await yieldUI();
-      var samples, lag = { lagMs: 0 };
+      var samples, lag = { lagMs: 0 }, info = null, g = null;
       if(self.mode === 'improve' && self.opts.priorSamples){
-        samples = self.opts.priorSamples.concat(seq.samples);
+        // the new dots are trimmed to their steady moments with the model
+        // that was just fitted, exactly as the first set was
+        g = self.opts.priorGuard || null;
+        C.guardSession(seq, g);
+        var extra = self.opts.priorModel ? C.cleanFixations(self.opts.priorModel, seq.samples) : seq.samples;
+        samples = self.opts.priorSamples.concat(extra.length >= 6 ? extra : seq.samples);
         lag = self.opts.priorLag || lag;
+        info = self.opts.priorInfo || null;
       }else{
+        // first, how each eye predicts the other - then every frame through it
+        g = C.fitGuard(C.sessionFrames(seq));
+        C.guardSession(seq, g);
+        await yieldUI();
         var ts = C.sessionTrainingSet(seq);
-        samples = ts.samples; lag = ts.lag;
+        samples = ts.samples; lag = ts.lag; info = ts.info; info.guard = g ? g.any : 0; info.again = seq.rechecked || 0; info.validAgain = seq.recheckedValid || 0;
       }
       var plan = C.planFit(samples, {});
       for(var i=0; i<plan.count; i++){
@@ -818,7 +1042,7 @@
       bar.style.width = '100%';
       var validRecs = self.mode === 'improve' ? self.opts.priorValid : seq.valid;
       var stats = C.validationStats(fitted, validRecs, geoNow());
-      self.showResults({ model: fitted, stats: stats, lag: lag, samples: samples, valid: validRecs });
+      self.showResults({ model: fitted, guard: g, stats: stats, lag: lag, samples: samples, valid: validRecs, info: info });
     })().catch(function(e){
       console.error('GazeTracker fit failed', e);
       card.innerHTML = '<h2>Something went wrong</h2><p>' + esc(e.message || e) + '</p>' +
@@ -873,15 +1097,23 @@
         '<div class="gbt-stat"><b>' + Math.round(stats.worstPx) + ' px</b><span>worst single target</span></div>' +
       '</div>';
   }
+  function lagText(lag){
+    var ms = Math.round((lag && lag.lagMs) || 0);
+    if(ms > 10) return 'about ' + ms + ' ms behind it';
+    if(ms < -10) return 'about ' + (-ms) + ' ms ahead of it - you were anticipating where it was going';
+    return 'right with it';
+  }
   Session.prototype.showResults = function(r){
     var self = this, stats = r.stats;
     this.screen = 'results';
-    // Expected precision after the window filter, from this session's own
-    // noise: averaging ~20 samples divides scatter by about four.
-    var filtered = stats.precPx / 4.2;
+    // Expected scatter after the fixation filter over a typical dwell
+    // (~20 frames), from this session's own noise - allowing for how much
+    // of it carries over from frame to frame, which averaging cannot remove.
+    var filtered = stats.precPx * Math.sqrt((stats.kappa || 1) * C.arVar(20, stats.rho != null ? stats.rho : 0.3));
     var m = r.model;
     var cvRows = m.cv.slice().sort(function(a, b){ return a.cvErr - b.cvErr; }).map(function(c){
-      return '<tr' + (c.name === m.chosen ? ' class="win"' : '') + '><td>' + esc(c.name) + (c.name === m.chosen ? ' ✓' : '') + '</td><td>' +
+      var used = (m.team || [m.chosen]).indexOf(c.name) >= 0;
+      return '<tr' + (used ? ' class="win"' : '') + '><td>' + esc(c.name) + (used ? ' ✓' : '') + '</td><td>' +
         c.cvErr.toFixed(0) + ' ± ' + (c.cvSE || 0).toFixed(0) + ' px</td><td>' + c.p + '</td></tr>';
     }).join('');
     var worst = stats.points.slice().sort(function(a, b){ return b.err - a.err; });
@@ -893,17 +1125,24 @@
       '<canvas class="gbt-map" width="560" height="' + Math.round(560*window.innerHeight/window.innerWidth) + '"></canvas>' +
       '<p class="gbt-small">Rings are where the dots were. Dots are where it thought you looked; the shaded disc is the jitter.</p>' +
       '<details><summary class="gbt-small">How the model was chosen</summary>' +
-        '<table class="gbt-cv"><tr><th>Model</th><th>Error on unseen targets</th><th>Terms</th></tr>' + cvRows + '</table>' +
-        '<p class="gbt-small">' + (m.lowestScore && m.lowestScore !== m.chosen ? 'The lowest score was ' + esc(m.lowestScore) + ', but it was statistically tied with the simpler ' + esc(m.chosen) + ', which copes better when you move - so the simpler one was used. ' : '') +
-        'Eye lag behind a moving dot: ' + Math.round(r.lag.lagMs || 0) + ' ms. Samples used: ' + m.nTrain + (m.nDropped ? ' (' + m.nDropped + ' outliers removed)' : '') + '.</p>' +
+        '<table class="gbt-cv"><tr><th>Model</th><th>Error on unseen targets, after smoothing</th><th>Terms</th></tr>' + cvRows + '</table>' +
+        '<p class="gbt-small">' + 'The ticked models are averaged together' + (m.blendErr ? ': on the grid dots, held out, that gives ' + Math.round(m.blendErr) + ' px' : '') + '. They make different mistakes, so the average is better than any one of them. ' +
+        (r.info && r.info.guard ? 'The edge of at least one iris was measured in ' + Math.round(100*r.info.guard) + '% of frames. ' : 'The iris edges could not be seen well enough to measure, so MediaPipe\'s own iris points were used - more light on your face would help most. ') +
+        (r.info && r.info.again ? r.info.again + (r.info.again === 1 ? ' dot was' : ' dots were') + ' shown again because the first try looked wrong. ' : '') +
+        (r.info && r.info.strays ? r.info.strays + (r.info.strays === 1 ? ' dot was' : ' dots were') + ' left out because your eyes were not on ' + (r.info.strays === 1 ? 'it' : 'them') + '. ' : '') +
+        (r.info && r.info.validAgain ? r.info.validAgain + ' of the test dots ' + (r.info.validAgain === 1 ? 'was' : 'were') + ' shown a second time because your eyes were nowhere near ' + (r.info.validAgain === 1 ? 'it' : 'them') + ' the first time; the second look is the one that counts. ' : '') +
+        (m.edge && m.edgeBefore ? 'An edge correction was added on top: on targets it was not fitted to it took the error from ' + Math.round(m.edgeBefore) + ' to ' + Math.round(m.edgeAfter) + ' px. ' : '') +
+        'Your eyes on the moving dot: ' + lagText(r.lag) + '. ' +
+        (r.info ? 'Frames kept: ' + r.info.gridKept + ' of ' + r.info.gridFrames + ' on the dots' + (r.info.pursuitFrames ? ', ' + r.info.pursuitKept + ' of ' + r.info.pursuitFrames + ' on the moving dot' : '') + ' - the rest were late arrivals, early glances away and blinks. ' : '') +
+        'Samples used: ' + m.nTrain + (m.nDropped ? ' (' + m.nDropped + ' outliers removed)' : '') + '.</p>' +
       '</details>' +
       '<div class="gbt-acts"><button class="gbt-btn" type="button" data-a="use">Start using it</button>' +
-        (weak.length && this.mode === 'full' ? '<button class="gbt-btn alt" type="button" data-a="improve">Improve weak spots</button>' : '') +
+        (weak.length && (this.mode === 'full' || this.mode === 'standard') ? '<button class="gbt-btn alt" type="button" data-a="improve">Improve weak spots</button>' : '') +
         '<button class="gbt-link" type="button" data-a="again">Calibrate again</button></div>';
     this.ov.innerHTML = ''; this.ov.appendChild(card);
     drawMap(card.querySelector('.gbt-map'), stats.points);
     card.querySelector('[data-a="use"]').addEventListener('click', function(){
-      self.finish({ kind: 'full', model: m, stats: stats, lag: r.lag });
+      self.finish({ kind: 'full', model: m, guard: r.guard, range: postureRange(r.samples), stats: stats, lag: r.lag });
     });
     var imp = card.querySelector('[data-a="improve"]');
     if(imp) imp.addEventListener('click', function(){
@@ -916,7 +1155,8 @@
           pts.push([clamp(p.tx/W + d[0], 0.04, 0.96), clamp(p.ty/H + d[1], 0.04, 0.96)]);
         });
       });
-      var next = new Session({ mode: 'improve', extraPoints: pts, priorSamples: r.samples, priorLag: r.lag, priorValid: r.valid });
+      var next = new Session({ mode: 'improve', extraPoints: pts, priorSamples: r.samples, priorLag: r.lag, priorValid: r.valid,
+                               priorModel: m, priorInfo: r.info, priorGuard: r.guard });
       next.ov = self.ov; next.resolve = self.resolve; next.wentFullscreen = self.wentFullscreen;
       // Hand the overlay over without closing it - and move the Escape key
       // to the new session, or it would keep pointing at this finished one.
@@ -927,22 +1167,22 @@
       calib = next;
       next.beginRun();
     });
-    card.querySelector('[data-a="again"]').addEventListener('click', function(){ self.mode = 'full'; self.showSetup(); });
+    card.querySelector('[data-a="again"]').addEventListener('click', function(){ self.mode = self.mode === 'standard' ? 'standard' : 'full'; self.showSetup(); });
   };
   Session.prototype.finishTune = function(seq){
     var self = this;
-    var pairs = seq.tune.filter(function(r){ return r.pts.length >= 6; }).map(function(r){
-      var sx = 0, sy = 0;
-      r.pts.forEach(function(f){ var p = model.predict(f); sx += p[0]; sy += p[1]; });
-      return { px: sx/r.pts.length, py: sy/r.pts.length, tx: r.tx, ty: r.ty };
-    });
+    C.guardSession(seq, guard);
+    // each target's average over the moments the eyes were really on it
+    var pairs = C.targetMeans(function(f){ return model.predict(f); }, seq.tune.filter(function(r){ return r.pts.length >= 6; }));
     if(pairs.length < 6){ this.showFailure(pairs.length, 0); return; }
+    var tuned = [];
+    seq.tune.forEach(function(r){ r.pts.forEach(function(f){ tuned.push({ f: f }); }); });
     var tu = C.fitTuneUp(pairs, window.innerWidth, window.innerHeight);
     var label = { none: 'No adjustment needed', shift: 'Shifted to match where you are sitting', affine: 'Shifted and rescaled to match where you are sitting' }[tu.kind];
     var card = el('div', 'gbt-card');
     var errNow = tu.errs[tu.kind];
     card.innerHTML = '<h2>Tune-up finished</h2>' +
-      '<p>' + esc(label) + '. Each correction was tested on targets it was not fitted to, and only kept if it measurably helped.</p>' +
+      '<p>' + esc(label) + '. Each correction was tested on targets it was not fitted to, and only kept if it measurably helped.' + (tu.ignored ? ' ' + tu.ignored + (tu.ignored === 1 ? ' dot was' : ' dots were') + ' left out because your eyes were elsewhere.' : '') + '</p>' +
       '<div class="gbt-stats">' +
         '<div class="gbt-stat"><b>' + Math.round(tu.errs.none) + ' px</b><span>error before</span></div>' +
         '<div class="gbt-stat"><b>' + Math.round(errNow) + ' px</b><span>error after</span></div>' +
@@ -950,7 +1190,7 @@
       '<div class="gbt-acts"><button class="gbt-btn" type="button" data-a="use">Start using it</button>' +
         '<button class="gbt-link" type="button" data-a="full">Do a full calibration instead</button></div>';
     this.ov.innerHTML = ''; this.ov.appendChild(card);
-    card.querySelector('[data-a="use"]').addEventListener('click', function(){ self.finish({ kind: 'tune', aff: tu.aff, tune: tu }); });
+    card.querySelector('[data-a="use"]').addEventListener('click', function(){ self.finish({ kind: 'tune', aff: tu.aff, tune: tu, range: postureRange(tuned) }); });
     card.querySelector('[data-a="full"]').addEventListener('click', function(){ self.mode = 'full'; self.showSetup(); });
   };
   Session.prototype.showMeasureResults = function(stats){
@@ -993,6 +1233,8 @@
     await startCamera();
     running = true;
     lastTs = 0; lastMediaTime = -1; detectErrors = 0;
+    health = { n: 0, iris: 0, fps: 0, lastT: 0, ms: 0 };
+    if(!model) sizer = new C.IrisSizer();
     filter.reset();
     scheduleFrame();
     setPreview(!!opts.preview);
@@ -1006,6 +1248,7 @@
     frameHandle = rafHandle = null;
     if(calib){ calib.finish(null); }
     stopCamera();
+    showPosture('');
     if(previewCanvas) previewCanvas.parentNode.hidden = true;
     setStatus('off', '');
   }
@@ -1017,18 +1260,26 @@
     var mode = opts.mode || (model ? 'tune' : 'full');
     if(mode === 'tune' && !model) mode = 'full';
     var s = new Session({ mode: mode });
-    calib = s;
+    calib = s; showPosture('');
+    // a new calibration measures the iris afresh: another person may be sitting here
+    if(mode !== 'tune') sizer = new C.IrisSizer();
     var p = s.open();
     s.showSetup();
     var result = await p;
-    if(!result) return null;
+    if(!result){ if(model && bundle && bundle.irisR) sizer = new C.IrisSizer(bundle.irisR); return null; }
     if(result.kind === 'full'){
       var noise = result.stats.precPx;
       bundle = {
-        version: 2,
+        version: 4,
         model: C.serializeModel(result.model),
+        guard: result.guard || null,
+        irisR: sizer.r || null,
+        range: result.range || null,
+        camera: cameraInfo(),
         aff: null,
         noisePx: noise,
+        noiseRho: result.stats.rho,
+        noiseKappa: result.stats.kappa,
         accPx: result.stats.accPx,
         accDeg: result.stats.accDeg,
         lagMs: result.lag && result.lag.lagMs,
@@ -1039,10 +1290,14 @@
         calibratedAt: Date.now()
       };
       applyBundle(bundle);
-      drift.clear();
+      drift.clear(); notedBad = null;
+      staleSaved = false;
       emit('calibrated', { bundle: bundle, stats: result.stats, kind: 'full' });
     }else if(result.kind === 'tune' && bundle){
       bundle.aff = result.aff;
+      // where they are sitting now is a fine place to sit: the posture guide
+      // accepts it from here on, as well as everywhere it accepted before
+      if(bundle.range && result.range) bundle.range = bundle.range.map(function(a, k){ var b = result.range[k]; return [Math.min(a[0], b[0]), Math.max(a[1], b[1])]; });
       bundle.origin = viewportOrigin();
       bundle.tunedAt = Date.now();
       applyBundle(bundle);
@@ -1071,18 +1326,30 @@
   function applyBundle(b){
     var m = C.deserializeModel(b.model);
     if(!m) return false;
-    model = m; affine = b.aff || null; bundle = b;
-    // The saccade threshold is set from this person's own measured noise:
-    // 2.2x the raw scatter separates a real jump from jitter in simulation
-    // with about one false jump per forty fixations.
-    filter = new C.FixationFilter({ threshPx: clamp(2.2*(b.noisePx || 60), 50, 260) });
+    model = m; affine = b.aff || null; bundle = b; guard = b.guard || null;
+    if(b.irisR) sizer = new C.IrisSizer(b.irisR);
+    lastIrisT = performance.now(); posture.out = 0; showPosture('');
+    drift.setScreen(window.innerWidth, window.innerHeight);
+    // The fixation filter is sized from this person's own measured noise:
+    // how much single frames scatter, how strongly that scatter carries
+    // over from one frame to the next, and an empirical allowance on top -
+    // see FixationFilter in gaze-core.js.
+    filter = new C.FixationFilter({ sigma: clamp(b.noisePx || 60, 15, 300), rho: b.noiseRho, kappa: b.noiseKappa, adapt: true });
     if(b.pxPerCm){ geo.pxPerCm = b.pxPerCm; geo.measured = !!b.measured; }
     return true;
   }
+  function clearModelState(){ model = null; affine = null; bundle = null; guard = null; notedBad = null; sizer = new C.IrisSizer(); posture.out = 0; showPosture(''); drift.clear(); pendingSel = null; filter.reset(); rawHist = []; outHist = []; }
   function setModel(b){
     if(!b || !b.model) return false;
+    // A calibration saved by an older version of the tracker was fitted to
+    // MediaPipe's smoothed, lagging iris points - numbers that no longer
+    // exist - so it would be wrong in use, not merely less precise. It is
+    // set aside rather than loaded; one fresh calibration replaces it.
+    if(!(b.version >= 4)){ clearModelState(); staleSaved = true; return false; }
     try{ return applyBundle(JSON.parse(JSON.stringify(b))); }catch(e){ return false; }
   }
+
+  window.addEventListener('resize', function(){ if(model) drift.setScreen(window.innerWidth, window.innerHeight); });
 
   window.GazeTracker = {
     start: start, stop: stop, calibrate: calibrate, measure: measure,
@@ -1090,7 +1357,7 @@
     hasModel: function(){ return !!model; },
     // When a different person signs in, the previous person's calibration
     // must not quietly carry over - eyes are individual.
-    clearModel: function(){ model = null; affine = null; bundle = null; drift.clear(); pendingSel = null; filter.reset(); rawHist = []; outHist = []; },
+    clearModel: function(){ clearModelState(); staleSaved = false; },
     on: on, off: off,
     noteSelection: noteSelection, confirmSelection: confirmSelection, rejectSelection: rejectSelection,
     setPreview: setPreview,
@@ -1100,6 +1367,7 @@
     status: function(){ return statusNow; },
     delegate: function(){ return delegate; },
     camera: cameraInfo,
+    cameraChanged: function(){ var a = bundle && bundle.camera, b = cameraInfo(); return !!(a && b && a.w && b.w && (a.w !== b.w || a.h !== b.h)); },
     // A snapshot of the most recent frame's quality - whether a face is in
     // view, how far away, whether the eyes are open - for any part of the
     // page that wants to show tracking health.
@@ -1110,6 +1378,9 @@
                featuresFinite: !!latest.f && Array.prototype.every.call(latest.f, isFinite) };
     },
     driftPoints: function(){ return drift.pairs.length; },
-    version: '1.0'
+    fixesLearned: function(){ return fixesLearned; },
+    driftTrust: function(){ return drift.trust; },
+    health: function(){ return { fps: health.fps, iris: health.iris, n: health.n, ms: health.ms, sigma: filter.sigma, irisR: sizer.r, guard: !!guard }; },
+    version: '2.0'
   };
 })();
